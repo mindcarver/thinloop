@@ -166,8 +166,9 @@ test("A4: Blind-First audit and release contract enforce 6 code-review anti-patt
     (sum, name) => sum + fs.statSync(path.join(root, "skills", name, "SKILL.md")).size,
     0,
   );
-  // v0.25.0：技能数 15→16，预算按原每技能密度（约 5.1 KB）等比调整为 88_000；
-  // 该上限自 v0.24.0 起已被基线（83,918 B）突破，本次仅做最小连带修正，不放宽密度约束。
+  // v0.25.0：技能数 15→16，新增 scd-agents-rules 使 SKILL.md 总量从 79,414 B 增至约 83.7 KB。
+  // 上限按原每技能密度（82,000 / 15 ≈ 5,466 B）等比调整为 16 × 5,466 ≈ 87.5K，向上取整 88_000，
+  // 每技能实际密度由 5,294 B 降至约 5,232 B，未放宽约束。
   assert.ok(
     totalBytes < 88_000,
     `total 16 SKILL.md bytes (${totalBytes}) must remain compact (< 88000)`,

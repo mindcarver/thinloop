@@ -92,7 +92,7 @@ test("README keeps all three Before/After examples traceable and bounded by evid
   assert.match(cases, /历史两臂结果[\s\S]*不等于当前版本/);
 });
 
-test("README retains fifteen complete Skill entries, every flow, and the documentation index", () => {
+test("README retains sixteen complete Skill entries, every flow, and the documentation index", () => {
   const catalog = between(
     readme,
     "## 完整十六 Skill 目录 / FULL CATALOG",
