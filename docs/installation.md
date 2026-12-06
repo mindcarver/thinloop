@@ -2,16 +2,16 @@
 
 [返回 README](../README.md)
 
-十五个 Skill 遵循同一目录契约。推荐安装方式如下：
+十六个 Skill 遵循同一目录契约。推荐安装方式如下：
 
 | Agent | 推荐安装 | 更新生效 |
 |---|---|---|
-| Codex | 把十五个 Skill 链接到 `~/.codex/skills` | 新任务 |
-| OpenCode | 把十五个 Skill 链接到 `~/.config/opencode/skills` | 重启 OpenCode |
-| Pi | 把十五个 Skill 链接到 `~/.pi/agent/skills` | 新会话或执行 `/reload` |
-| CodeWhale | 把十五个 Skill 链接到 `~/.codewhale/skills` | 新会话 |
-| Reasonix | 把十五个 Skill 链接到 `~/.reasonix/skills` | 新会话 |
-| DeepSeek Harness | 把十五个 Skill 链接到 `~/.dsh/skills`，并在 `$DSH_HOME/cordis.patch.yml` 挂载 `.dsh-plugin/continuity.mjs`（宿主级 Cordis 插件行） | 新会话（filesystem provider 的 watcher 会自动失效并更新目录） |
+| Codex | 把十六个 Skill 链接到 `~/.codex/skills` | 新任务 |
+| OpenCode | 把十六个 Skill 链接到 `~/.config/opencode/skills` | 重启 OpenCode |
+| Pi | 把十六个 Skill 链接到 `~/.pi/agent/skills` | 新会话或执行 `/reload` |
+| CodeWhale | 把十六个 Skill 链接到 `~/.codewhale/skills` | 新会话 |
+| Reasonix | 把十六个 Skill 链接到 `~/.reasonix/skills` | 新会话 |
+| DeepSeek Harness | 把十六个 Skill 链接到 `~/.dsh/skills`，并在 `$DSH_HOME/cordis.patch.yml` 挂载 `.dsh-plugin/continuity.mjs`（宿主级 Cordis 插件行） | 新会话（filesystem provider 的 watcher 会自动失效并更新目录） |
 | Claude Code | 安装完整插件 | 更新后重启或重新加载插件 |
 | WorkBuddy | 安装完整插件 | 更新后重启 WorkBuddy |
 | ZCode | 安装完整插件 | 更新后新建会话 |
@@ -45,7 +45,7 @@ $skillRoots = @(
 )
 $skillNames = @(
   "scd-discovery", "scd-uiux", "scd-ui-polish", "scd-architecture",
-  "scd-project", "scd-execute", "scd-quickdev", "scd-knowledge", "scd-maintenance",
+  "scd-project", "scd-execute", "scd-quickdev", "scd-knowledge", "scd-agents-rules", "scd-maintenance",
   "scd-next",
   "scd-interview",
   "scd-evolve", "scd-reengineering"
@@ -89,7 +89,7 @@ skill_roots=(
 )
 skills=(
   scd-discovery scd-uiux scd-ui-polish scd-architecture
-  scd-project scd-execute scd-quickdev scd-knowledge scd-maintenance scd-next scd-interview scd-evolve
+  scd-project scd-execute scd-quickdev scd-knowledge scd-agents-rules scd-maintenance scd-next scd-interview scd-evolve
   scd-reengineering
 )
 
@@ -114,7 +114,7 @@ for root in "${skill_roots[@]}"; do
 done
 ```
 
-上面的脚本只移除明确的旧链接 `scd-dev-loop`，并修复十五个 Thinloop Skill
+上面的脚本只移除明确的旧链接 `scd-dev-loop`，并修复十六个 Thinloop Skill
 链接；遇到同名的真实文件或目录会跳过，不会覆盖用户内容。OpenCode 也能读取
 `~/.claude/skills`，Pi 也能读取 `~/.agents/skills`；CodeWhale 使用
 `~/.codewhale/skills`，并允许 `CODEWHALE_SKILLS_DIR` 直接覆盖整个 Skill
@@ -136,7 +136,7 @@ Reasonix 已有的全局或项目 Hook 与未经验证的连续性阻断语义�
 DeepSeek Harness 的 Skill 发现由内置的 filesystem provider 负责：它按
 `<projectRoot>/.dsh/skills`、`<projectRoot>/.agents/skills`、自定义目录、
 `$DSH_HOME/skills`（默认 `~/.dsh/skills`）与 `~/.agents/skills` 分层扫描
-标准 `SKILL.md` 目录。把十五个 Skill 链接到 `~/.dsh/skills` 后，新会话的
+标准 `SKILL.md` 目录。把十六个 Skill 链接到 `~/.dsh/skills` 后，新会话的
 skill 工具即可发现并加载 `scd-next`、`scd-execute`、`scd-project`、
 `scd-quickdev` 等全部 Skill；provider 的 watcher 会自动失效并更新模型侧
 目录，不依赖重启。DeepSeek Harness 没有 Claude Code、WorkBuddy、ZCode 那种
@@ -214,7 +214,7 @@ claude plugin install thinloop@thinloop --scope user
 
 WorkBuddy 5.3.5 内置的 CodeBuddy 运行时读取
 `.codebuddy-plugin/marketplace.json` 与 `.codebuddy-plugin/plugin.json`。
-完整插件会注册十五个 Skill，并在 `PreCompact` 与 `Stop` 时通过
+完整插件会注册十六个 Skill，并在 `PreCompact` 与 `Stop` 时通过
 `CODEBUDDY_PLUGIN_ROOT` 运行连续性检查；状态不完整时返回原生
 `continue: false`，让 Agent 先补齐恢复信息。
 
@@ -228,7 +228,7 @@ WorkBuddy 5.3.5 内置的 CodeBuddy 运行时读取
 3. 自定义 Marketplace 会显示在 Personal 筛选下；切换到 Personal 后，在
    `thinloop` 卡片点击 Install，并保持插件启用。
 
-完整插件会注册十五个 Skill；`Stop` 发现激活状态不可恢复时会让主 Agent 继续
+完整插件会注册十六个 Skill；`Stop` 发现激活状态不可恢复时会让主 Agent 继续
 补齐，最多连续三次；压缩后的 `SessionStart(compact)` 会把缺失状态作为恢复
 上下文注入。ZCode 不支持 Codex 专用的 `PreCompact` 事件，因此当前运行时会
 记录一条 warning 并只跳过该事件，不影响上述两个 ZCode Hook。
@@ -264,20 +264,20 @@ node scripts/verify-install.mjs --platform antigravity
 3. `rules/AGENTS.md`：仅包含由 `config/routing-kernel.json` 渲染出的十条
    Thinloop Routing Kernel（无 YAML frontmatter，绝不包含 Thinloop 仓库自用的
    `Thinloop Delivery Default`）。
-4. `skills` 源码软链：指向源码仓库 `skills/`，自动暴露全部十五个 Skill。
+4. `skills` 源码软链：指向源码仓库 `skills/`，自动暴露全部十六个 Skill。
 
 **严禁手工修改 `~/.gemini/config/config.json`**；插件启用或禁用应通过
 Antigravity Customizations 界面切换，改动自动发现、下一轮生效。
 
 ### 防与 `skills.json` / 全局 `skills/` 重复暴露
 
-全局插件已经通过 `~/.gemini/config/plugins/thinloop/skills` 暴露全部十五个
+全局插件已经通过 `~/.gemini/config/plugins/thinloop/skills` 暴露全部十六个
 Thinloop Skill。若此前在 `~/.gemini/config/skills.json` 的 `entries` 中指向了
 Thinloop `skills/`，或在 `~/.gemini/config/skills/` 放置了同名 `scd-*` 链接，
 安装全局插件后请移除对应条目，避免 Antigravity 重复暴露同名 Skill。
 
 `node scripts/verify-install.mjs --platform antigravity` 为纯只读检查：
-核对 `~/.gemini/config/plugins/thinloop` 的白名单 `plugin.json`、根级扁平 `hooks.json`（`Stop`）、纯路由内核 `rules/AGENTS.md`、十五个源码 Skill 与无 `skills.json`/`skills/scd-*` 重复暴露。插件目录不存在时返回
+核对 `~/.gemini/config/plugins/thinloop` 的白名单 `plugin.json`、根级扁平 `hooks.json`（`Stop`）、纯路由内核 `rules/AGENTS.md`、十六个源码 Skill 与无 `skills.json`/`skills/scd-*` 重复暴露。插件目录不存在时返回
 `NOT_INSTALLED`；检测到上述任一重复暴露冲突时返回 `FAIL` 并指出移除位置。
 
 ## 每次交付核对三端
@@ -461,7 +461,8 @@ Antigravity：把已批准的 PRD 拆分为多 Issue 依赖图但不直接开工
 - 升级到 v0.20.0：新增独立 `scd-research`，支持产品前期用户、竞品、替代方案和假设验证；Discovery 消费研究结论，保留清晰变更快速路径。已有客户端按原安装形态更新并核对十四个技能，详见 [`v0.20.0`](./releases/v0.20.0.md)。
 - 升级到 v0.20.1：`scd-uiux` 补入设计智力层——生成前方向块、反模式黑名单、三层设计令牌纪律与两阶段保真度循环，八维检查升级为阈值加反模式双列。详见 [`v0.20.1`](./releases/v0.20.1.md)。
 - 升级到 v0.21.0：`scd-uiux` 补入设计知识层——DTCG 令牌与组件规范数据资产、可检索设计知识库（styles/字体搭配/产品配色等 9 域+22 框架表，自研 node 检索引擎）、33MB 设计系统参考语料、WDS 设计方法论与双视角评审；安装体积约 +31MB。详见 [`v0.21.0`](./releases/v0.21.0.md)。
-- 升级到 v0.22.0：新增独立 `scd-test`。十五个技能目录按现有安装方式刷新。新会话可直接调用 `scd-test` 设计测试或核对验收。详见 [v0.22.0](./releases/v0.22.0.md)。
-- 升级到 v0.22.1：QuickDev 在关键行为开工前用 `scd-test` 设计测试，合并前由现有独立验收者使用它复验。十五个技能按原方式刷新，详见 [v0.22.1](./releases/v0.22.1.md)。
+- 升级到 v0.22.0：新增独立 `scd-test`。十六个技能目录按现有安装方式刷新。新会话可直接调用 `scd-test` 设计测试或核对验收。详见 [v0.22.0](./releases/v0.22.0.md)。
+- 升级到 v0.22.1：QuickDev 在关键行为开工前用 `scd-test` 设计测试，合并前由现有独立验收者使用它复验。十六个技能按原方式刷新，详见 [v0.22.1](./releases/v0.22.1.md)。
 - 升级到 v0.23.0：15 个 `SKILL.md` 瘦身去重（119,857 B → 77,717 B，-35.16%）且 `scd-uiux` 移除未接入死语料后降至 1.1 MB；计划契约引入 L0/L1/L2 分级并兼容 Squash Merge 仓库；`scd-test` 升级 Blind-First、5 条反模式、P0–P2 分层、ATDD 与受控 `WAIVED`；`scd-uiux` 增加双轨品味、存量令牌提取、状态切换条原型规范与 `dom-audit.mjs`；`scd-project` 前置跨产物交叉核对；正式将 Antigravity 2.0 纳入十平台清单。已安装宿主按原形态刷新（Antigravity 若曾用 `skills.json` 需先清理再装配全局插件），详见 [v0.23.0](./releases/v0.23.0.md)。
 - 升级到 v0.24.0：新增跨技能[工程最佳实践](../skills/scd-quickdev/references/engineering-practice.md)（高内聚低耦合、单向无环依赖与防腐边界、接口边界一次解析内部可信与事务最小化、编码防复制与防过工程护栏及 6 条 `code-review` 结构反模式门禁）；完整项目立项与产品架构前置 GitHub 同类开源方案三级评估；新功能开发与协议集成强制先核对本地锁版并优先查阅最新官方文档（离线显式记 `UNVERIFIED`）。保持 15 技能布局，已安装宿主按原形态刷新，详见 [v0.24.0](./releases/v0.24.0.md)。
+- 升级到 v0.25.0：新增 `scd-agents-rules`（从对话整理跨任务成立的仓库规则，经全局准入门与确认后写入 AGENTS.md 标记块并自动 `git add`），技能数升为 16；详见 [v0.25.0](./releases/v0.25.0.md)。

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <kbd>v0.24.0</kbd>
+  <kbd>v0.25.0</kbd>
   &nbsp;
   <kbd>ISSUE-DRIVEN</kbd>
   &nbsp;
@@ -42,13 +42,13 @@ Thinloop 不接管开发过程，只守住容易在长任务里丢失的结果�
 
 ## 三层能力 / THREE LAYERS
 
-十五个 Skill 分为三层，按任务选择最短路径。
+十六个 Skill 分为三层，按任务选择最短路径。
 
 | 层级 | Skill | 什么时候进入 |
 |---|---|---|
 | **核心交付** | [Next](./skills/scd-next/SKILL.md) · [Research](./skills/scd-research/SKILL.md) · [Discovery](./skills/scd-discovery/SKILL.md) · [Project](./skills/scd-project/SKILL.md) · [Execute](./skills/scd-execute/SKILL.md) · [QuickDev](./skills/scd-quickdev/SKILL.md) · [Test](./skills/scd-test/SKILL.md) | 从状态导航、产品研究、产品澄清和多交付拆解，一直到每个 Issue 的实现、验收与合并。清晰单交付直接进入 QuickDev。测试设计和证据复核可独立进入 Test。 |
 | **条件设计与再工程** | [UIUX](./skills/scd-uiux/SKILL.md) · [UI Polish](./skills/scd-ui-polish/SKILL.md) · [Architecture](./skills/scd-architecture/SKILL.md) · [Reengineering](./skills/scd-reengineering/SKILL.md) | 已有页面可直接打磨视觉；体验设计、系统边界或项目级替换只在真实需要时加入。 |
-| **主动治理与个人能力** | [Maintenance](./skills/scd-maintenance/SKILL.md) · [Knowledge](./skills/scd-knowledge/SKILL.md) · [Evolve](./skills/scd-evolve/SKILL.md) · [Interview](./skills/scd-interview/SKILL.md) | 只在用户明确要求审计、沉淀、演进或提炼面试题时调用，普通开发不会自动触发。 |
+| **主动治理与个人能力** | [Maintenance](./skills/scd-maintenance/SKILL.md) · [Knowledge](./skills/scd-knowledge/SKILL.md) · [Agents Rules](./skills/scd-agents-rules/SKILL.md) · [Evolve](./skills/scd-evolve/SKILL.md) · [Interview](./skills/scd-interview/SKILL.md) | 只在用户明确要求审计、沉淀、整理 AGENTS.md 规则、演进或提炼面试题时调用，普通开发不会自动触发。 |
 
 <a id="evidence-cases"></a>
 
@@ -89,7 +89,7 @@ QuickDev 先核对具体技术方案和精确 Git 计划，并取得开工授权
 在计划阶段使用 [scd-test](./skills/scd-test/SKILL.md) 按原始需求设计验证和反例。
 批准场景由计划保存，中文 Issue 引用场景并承接实施和证据。实质变化需要重新确认，
 获批范围内继续交付。命令、路径和机器状态标识保持原样。
-十五个 Thinloop Skill 的说明、提示词、参考契约和模板也统一使用中文。
+十六个 Thinloop Skill 的说明、提示词、参考契约和模板也统一使用中文。
 
 合并前由现有的独立验收 Agent 使用 scd-test 核对原始要求、获批场景和实际行为。
 QuickDev 重新审计整张 Issue：验收项必须有直接行为证据，实施
@@ -116,7 +116,7 @@ UIUX 设计与页面验收自动使用同一份[页面视觉质量标准](./skil
 7. **Execute**：已批准 Initiative 需要开始、继续、恢复或完成 → `scd-execute`：选择当前安全 READY 波次，每个 Issue 进入隔离 QuickDev 通道。
 8. **Reengineering**：跨语言、框架、架构、存储或运行时替换，或项目级大幅重构 → `scd-reengineering`：先固定来源、兼容性与切换门，再消费批准的 DAG。
 9. **条件设计**：只有真实复杂度需要时才加入设计：重要 Web 体验 → `scd-uiux`；已有页面视觉打磨 → `scd-ui-polish`；领域、系统或共享接口边界 → `scd-architecture`。
-10. **显式治理**：只有用户明确要求时才调用治理与个人能力：`scd-maintenance`、`scd-knowledge`、`scd-evolve`、`scd-interview`；普通开发不得自动触发。
+10. **显式治理**：只有用户明确要求时才调用治理与个人能力：`scd-maintenance`、`scd-knowledge`、`scd-agents-rules`、`scd-evolve`、`scd-interview`；普通开发不得自动触发。
 <!-- thinloop-routing-kernel:end -->
 
 新产品的 `.scd/product/prd.md` 保存产品级 why/what、MVP、`FR-*` 需求和成功
@@ -126,7 +126,7 @@ UIUX 设计与页面验收自动使用同一份[页面视觉质量标准](./skil
 
 <a id="capabilities"></a>
 
-## 完整十五 Skill 目录 / FULL CATALOG
+## 完整十六 Skill 目录 / FULL CATALOG
 
 <table width="100%">
   <tr>
@@ -211,6 +211,14 @@ UIUX 设计与页面验收自动使用同一份[页面视觉质量标准](./skil
   </tr>
   <tr>
     <td width="33%" valign="top">
+      <img src="./assets/retro-interview.svg" alt="SCD Agents Rules 复古工程图标" width="92">
+      <h3><a href="./skills/scd-agents-rules/SKILL.md">16 · SCD Agents Rules</a></h3>
+      <p>回顾对话，提炼跨任务成立的仓库规则，确认后写入 AGENTS.md 标记块并暂存。</p>
+      <p><strong>适合：</strong>把反复出现的纠正与偏好整理成每个 Agent 都会读到的全局规则。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
       <img src="./assets/retro-uiux.png" alt="SCD UI Polish 页面视觉优化图标" width="92">
       <h3><a href="./skills/scd-ui-polish/SKILL.md">13 · SCD UI Polish</a></h3>
       <p>检查已有页面，复用八维视觉标准打磨，并展示真实页面前后对比。</p>
@@ -254,7 +262,7 @@ Issue 的验收、实施和交付三本账；页面差异还必须通过真实�
 
 <a id="skill-flows"></a>
 
-## 十五个技能如何工作 / SKILL FLOWS
+## 十六个技能如何工作 / SKILL FLOWS
 
 <p><img src="./assets/flows/scd-discovery.svg" alt="SCD Discovery 流程：从用户问题和 MVP 边界到批准后的轻量 PRD 或 Delivery Issue" width="100%"></p>
 <p><img src="./assets/flows/scd-uiux.svg" alt="SCD UIUX 流程：从稳定产品核心到 UX 契约、项目内视觉交付、必要原型与确认后的实施就绪设计" width="100%"></p>
@@ -269,6 +277,7 @@ Issue 的验收、实施和交付三本账；页面差异还必须通过真实�
 <p><img src="./assets/flows/scd-next.svg" alt="SCD Next 流程：从实时 Issue、PR、Initiative DAG 和验收证据到唯一建议下一步" width="100%"></p>
 <p><img src="./assets/flows/scd-ui-polish.svg" alt="SCD UI Polish 流程：从真实页面基线到统一视觉方向、QuickDev 实施、八维复查和前后对比" width="100%"></p>
 <p><img src="./assets/flows/scd-interview.svg" alt="SCD Interview 流程：从显式请求和对话回顾到确认后的面试题写入或检索" width="100%"></p>
+<p><img src="./assets/flows/scd-agents-rules.svg" alt="SCD Agents Rules 流程：从显式请求和对话证据经全局准入门与确认后写入 AGENTS.md 标记块并暂存" width="100%"></p>
 
 <p><img src="./assets/flows/scd-research.svg" alt="SCD Research 流程：从用户任务、竞品替代和证据反证到假设验证、独立研究结果或 Discovery 交接" width="100%"></p>
 

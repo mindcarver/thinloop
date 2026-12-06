@@ -1,0 +1,4 @@
+interface:
+  display_name: "SCD AGENTS.md 规则"
+  short_description: "从对话整理仓库规则写入 AGENTS.md"
+  default_prompt: "使用 $scd-agents-rules 从当前对话整理跨任务成立的仓库规则，确认后写入 AGENTS.md 并暂存。"

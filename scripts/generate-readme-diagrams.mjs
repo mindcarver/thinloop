@@ -213,6 +213,19 @@ const skillFlows = [
     ],
   },
   {
+    slug: "agents-rules",
+    index: "16",
+    title: "SCD AGENTS.md 规则",
+    subtitle: "对话证据 → 全局生效的仓库规则",
+    stages: [
+      ["显式", "请求"],
+      ["提炼", "候选规则"],
+      ["全局", "准入门"],
+      ["确认", "精确 diff"],
+      ["写入标记块", "并 git add"],
+    ],
+  },
+  {
     slug: "ui-polish",
     index: "13",
     title: "SCD 页面优化",

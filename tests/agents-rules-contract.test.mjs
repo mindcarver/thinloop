@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function read(relativePath) {
+  return fs.readFileSync(path.join(root, relativePath), "utf8");
+}
+
+test("agents-rules is explicit-only and supports capture, review, and maintenance", () => {
+  const skill = read("skills/scd-agents-rules/SKILL.md");
+
+  assert.match(skill, /仅在用户明确请求时运行/);
+  assert.match(skill, /普通开发期间不得自动调用/);
+  assert.match(skill, /\*\*整理：\*\*/);
+  assert.match(skill, /\*\*审阅：\*\*/);
+  assert.match(skill, /\*\*维护：\*\*/);
+});
+
+test("agents-rules admits only cross-task repository-wide rules and rejects the rest to knowledge", () => {
+  const skill = read("skills/scd-agents-rules/SKILL.md");
+  const contract = read(
+    "skills/scd-agents-rules/references/rules-contract.md",
+  );
+
+  for (const gate of ["跨任务成立", "适用整个仓库", "一句话可执行", "不重复、不冲突"]) {
+    assert.match(skill, new RegExp(gate));
+  }
+  assert.match(skill, /建议改走 `scd-knowledge`/);
+  assert.match(contract, /四条，缺一即拒绝/);
+  assert.match(contract, /不得静默丢弃/);
+  assert.match(contract, /局部约束建议写入该模块附近或交给 `scd-knowledge`/);
+});
+
+test("agents-rules never picks a side in conflicts and requires confirmation before writing", () => {
+  const skill = read("skills/scd-agents-rules/SKILL.md");
+  const contract = read(
+    "skills/scd-agents-rules/references/rules-contract.md",
+  );
+
+  assert.match(skill, /不自动择一/);
+  assert.match(skill, /展示双方原文、证据与边界差异待用户选择/);
+  assert.match(skill, /请求一次明确确认/);
+  assert.match(contract, /不得悄悄择一或合并/);
+});
+
+test("agents-rules writes only inside its marker block and leaves generated content untouched", () => {
+  const skill = read("skills/scd-agents-rules/SKILL.md");
+  const contract = read(
+    "skills/scd-agents-rules/references/rules-contract.md",
+  );
+  const block = read("skills/scd-agents-rules/assets/rules-block.md");
+
+  assert.match(skill, /标记块/);
+  assert.match(skill, /thinloop-routing-kernel:start/);
+  assert.match(skill, /`# Thinloop Delivery Default` 等产品内容时一律只读/);
+  assert.match(skill, /不触碰块外任何字节/);
+  assert.match(contract, /thinloop-routing-kernel:start[\s\S]*只读/);
+  assert.match(contract, /本技能唯一可写区域/);
+  assert.match(contract, /块外字节保持完全不变/);
+  assert.match(block, /^<!-- scd-agents-rules:start -->$/m);
+  assert.match(block, /^<!-- scd-agents-rules:end -->$/m);
+  assert.match(block, /（来源：/);
+});
+
+test("agents-rules stages the target file but never commits or pushes", () => {
+  const skill = read("skills/scd-agents-rules/SKILL.md");
+  const contract = read(
+    "skills/scd-agents-rules/references/rules-contract.md",
+  );
+
+  assert.match(skill, /`git add <目标文件>`/);
+  assert.match(skill, /不提交、不推送/);
+  assert.match(skill, /目标不在 Git 仓库内时跳过暂存并如实说明/);
+  assert.match(contract, /写入成功后执行 `git add <目标文件>`/);
+  assert.match(contract, /不提交、不推送/);
+  assert.match(contract, /写入失败[\s\S]*阻塞并报告/);
+});
+
+test("agents-rules refuses secrets and reports unverified evidence", () => {
+  const contract = read(
+    "skills/scd-agents-rules/references/rules-contract.md",
+  );
+
+  assert.match(contract, /凭据、令牌、密码、Cookie、身份验证头和私钥/);
+  assert.match(contract, /脱敏使规则失去意义时拒绝写入/);
+  assert.match(contract, /仅存在不能证明行为声明/);
+  assert.match(contract, /写入失败（目标不可写/);
+});
+
+test("agents-rules is registered as the sixteenth governed skill on every surface", () => {
+  const kernel = JSON.parse(read("config/routing-kernel.json"));
+  const governance = kernel.routes.find(({ id }) => id === "explicit-governance");
+  const platform = read("config/platform-capabilities.json");
+  const readme = read("README.md");
+
+  assert.ok(governance.skills.includes("scd-agents-rules"));
+  assert.ok(governance.markdown.includes("`scd-agents-rules`"));
+  assert.ok(!platform.includes("十五"));
+  assert.match(readme, /## 完整十六 Skill 目录 \/ FULL CATALOG/);
+  assert.match(readme, /\[Agents Rules\]\(\.\/skills\/scd-agents-rules\/SKILL\.md\)/);
+  assert.match(readme, /assets\/flows\/scd-agents-rules\.svg/);
+  assert.ok(fs.existsSync(path.join(root, "assets/flows/scd-agents-rules.svg")));
+  assert.ok(fs.existsSync(path.join(root, "skills/scd-agents-rules/agents/openai.yaml")));
+});
