@@ -57,8 +57,8 @@ export function loadRoutingKernel(root = defaultRoot) {
       skills.push(skill);
     }
   }
-  if (skills.length !== 15 || new Set(skills).size !== 15) {
-    throw new Error(`${sourcePath} must cover 15 Thinloop skills exactly once`);
+  if (skills.length !== 16 || new Set(skills).size !== 16) {
+    throw new Error(`${sourcePath} must cover 16 Thinloop skills exactly once`);
   }
 
   const project = kernel.routes.find(({ id }) => id === "project");

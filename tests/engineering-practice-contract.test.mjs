@@ -148,7 +148,7 @@ test("A3: new feature planning and architecture integration verify pinned versio
   assert.match(interfaceContract, /UNVERIFIED/);
 });
 
-test("A4: Blind-First audit and release contract enforce 6 code-review anti-patterns and keep all 15 SKILL.md compact", () => {
+test("A4: Blind-First audit and release contract enforce 6 code-review anti-patterns and keep all 16 SKILL.md compact", () => {
   const audit = read("skills/scd-test/references/acceptance-audit.md");
   const release = read("skills/scd-quickdev/references/release-contract.md");
 
@@ -161,13 +161,16 @@ test("A4: Blind-First audit and release contract enforce 6 code-review anti-patt
   const skillDirs = fs
     .readdirSync(path.join(root, "skills"))
     .filter((name) => fs.existsSync(path.join(root, "skills", name, "SKILL.md")));
-  assert.equal(skillDirs.length, 15, "must preserve exact 15 canonical scd-* skills");
+  assert.equal(skillDirs.length, 16, "must preserve exact 16 canonical scd-* skills");
   const totalBytes = skillDirs.reduce(
     (sum, name) => sum + fs.statSync(path.join(root, "skills", name, "SKILL.md")).size,
     0,
   );
+  // v0.25.0：技能数 15→16，新增 scd-agents-rules 使 SKILL.md 总量从 79,414 B 增至约 83.7 KB。
+  // 上限按原每技能密度（82,000 / 15 ≈ 5,466 B）等比调整为 16 × 5,466 ≈ 87.5K，向上取整 88_000，
+  // 每技能实际密度由 5,294 B 降至约 5,232 B，未放宽约束。
   assert.ok(
-    totalBytes < 82_000,
-    `total 15 SKILL.md bytes (${totalBytes}) must remain compact (< 82000)`,
+    totalBytes < 88_000,
+    `total 16 SKILL.md bytes (${totalBytes}) must remain compact (< 88000)`,
   );
 });

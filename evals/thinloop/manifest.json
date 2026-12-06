@@ -15,6 +15,7 @@
       "id": "thinloop",
       "context": "current-skills",
       "skills": [
+        "scd-agents-rules",
         "scd-architecture",
         "scd-discovery",
         "scd-evolve",

@@ -26,7 +26,7 @@ test("README presents three layers, evidence cases, and generated routes before 
   const layers = "## 三层能力 / THREE LAYERS";
   const cases = "## 三个可追溯对照 / BEFORE & AFTER";
   const quickStart = "## 30 秒开始 / QUICK START";
-  const catalog = "## 完整十五 Skill 目录 / FULL CATALOG";
+  const catalog = "## 完整十六 Skill 目录 / FULL CATALOG";
   const routeStart = "<!-- thinloop-routing-kernel:start source=config/routing-kernel.json -->";
   const routeEnd = "<!-- thinloop-routing-kernel:end -->";
 
@@ -54,6 +54,7 @@ test("README presents three layers, evidence cases, and generated routes before 
     "scd-reengineering",
     "scd-maintenance",
     "scd-knowledge",
+    "scd-agents-rules",
     "scd-evolve",
     "scd-interview",
   ]);
@@ -91,10 +92,10 @@ test("README keeps all three Before/After examples traceable and bounded by evid
   assert.match(cases, /历史两臂结果[\s\S]*不等于当前版本/);
 });
 
-test("README retains fifteen complete Skill entries, every flow, and the documentation index", () => {
+test("README retains sixteen complete Skill entries, every flow, and the documentation index", () => {
   const catalog = between(
     readme,
-    "## 完整十五 Skill 目录 / FULL CATALOG",
+    "## 完整十六 Skill 目录 / FULL CATALOG",
     "## 工作闭环 / WORKFLOW",
   );
   const expectedSkills = fs
@@ -102,7 +103,7 @@ test("README retains fifteen complete Skill entries, every flow, and the documen
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
-  assert.equal(expectedSkills.length, 15);
+  assert.equal(expectedSkills.length, 16);
   assert.deepEqual(skillLinks(catalog).sort(), expectedSkills);
 
   for (const skill of expectedSkills) {
