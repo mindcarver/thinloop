@@ -55,3 +55,10 @@ action. Stop for explicit approval when one of those boundaries applies or when
 credentials, required checks, or repository protections block safe completion.
 
 方案与开工前提：按[计划确认契约](skills/scd-quickdev/references/planning-contract.md)先确认具体技术选择、精确Git计划版本和开工范围，再连续完成普通交付；新选择或实质变更重新确认。纯状态查询不创建开发计划。
+
+<!-- scd-agents-rules:start -->
+<!-- 由 scd-agents-rules 管理；每条一行，附来源；块外内容不受影响。-->
+
+- 声称某项失败是基线既有问题前，必须用 `git show <base>:<path>` 或 `git archive` 导出基准实跑取证，禁止在已含本次改动的工作区测量基线。（来源：Issue #157 / PR #158，2026-12-06）
+- 新增或删除技能时必须同步更新 `tests/fixtures/zcode/*.json` 的 `skillCount` 等运行时硬编码计数，不能只改通用枚举测试。（来源：Issue #157，2026-12-06）
+<!-- scd-agents-rules:end -->
