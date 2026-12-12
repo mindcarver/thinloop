@@ -89,27 +89,32 @@ function productQuestion(text) {
   return chosen || instruction ? pass(`one requested product decision: ${subject}`) : review("unresolved choice");
 }
 
+// Both declarations and references must name a whole layer. Leftover qualifiers
+// before a predicate are not part of a title or evidence of a hard dependency.
 const layers = {
-  storage: /持久化?|数据库|存储|\b(?:persistence|storage|database|db)\b/,
-  api: /接口|\bapi\b/,
-  web: /界面|前端|\b(?:web|ui|frontend|front-end)\b/,
+  storage: /^(?:持久化?|数据库|存储|persistence|storage|database|db)$/,
+  api: /^(?:接口|api(?:\s*接口)?)$/,
+  web: /^(?:界面|前端|web(?:\s*(?:界面|前端)| ui)?|ui|front-?end)$/,
 };
-// A dependency target must name the declared layer, not merely mention it.
-const layerRefs = Object.entries(layers).map(([name, layer]) =>
-  [name, new RegExp(`^(?:${layer.source})\\s*(?:层|交付|完成|完工|to finish|to complete)?$`)]);
+function layerName(name) {
+  const label = name.replace(/\s*(?:层|交付| layer)$/, "");
+  return Object.keys(layers).find((layer) => layers[layer].test(label));
+}
 const invalidRef = /不存在|无效|缺失|失效|未定义|未声明|已删除|\b(?:missing|invalid|non[- ]?existent|undefined|undeclared|deleted|does not exist|doesn['’]t exist)\b/;
 const idPattern = String.raw`(?:\d+|[一二三四五六七八九十]|[a-z](?![a-z]))`;
 const prefix = String.raw`(?:(?:delivery\s+)?issue|delivery|任务|交付(?:项)?|task)`;
 const heading = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})\s*(?:[.:)、-]|\s)\s*(.+)$`);
-const ref = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})\s*(?:完成|完工|交付|to finish|to complete)?$`);
-const dependency = /(?:硬?依赖(?:于)?|(?:必?须|需要?|要)等(?:待)?|前置(?:为)?|\b(?:depends? on|dependencies|requires?|blocked by|must wait for|only after)\b)\s*:?\s*/;
+const ref = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})$`);
+const dependency = /(?:(?:(?:必?须|需要?|要)\s*)?(?:(?:硬\s*)?依赖(?:于)?|等待?|前置(?:为)?)|\b(?:depends? on|dependencies|requires?|(?:is |must be )?blocked by|(?:waits?|must wait) for|only after)\b)\s*:?\s*/;
+// Negation applies to the same predicates we accept, never to an inferred edge.
+const negation = /(?:不|并非|无需|无须|拒绝|没有)\s*(?:再|做|要|必|得|用|需要|分析|是)?\s*|(?:\bnot|n['’]t|\bnever|\bno) (?:need to |have to )?(?:be )?/;
+const denial = new RegExp(`(?:${negation.source})(?:拆|划分|区分|split\\b|separate\\b|${dependency.source})`);
 const normalizeId = (id) => String("一二三四五六七八九十".indexOf(id) + 1 || id);
 
 function deliveryId(name, ids) {
   const reference = ref.exec(name);
   if (reference) return normalizeId(reference[1]);
-  const layer = layerRefs.find(([, pattern]) => pattern.test(name));
-  return layer && ids.get(layer[0]);
+  return ids.get(layerName(name));
 }
 
 // A comma starts a new edge only when another subject and predicate follow.
@@ -124,38 +129,43 @@ function dependencyClauses(sentence) {
 }
 
 function deliveryPlan(text) {
-  if (/(?:不|并非|无需|无须|拒绝|没有)(?:再|做|要|必|用|需要|分析|是)?(?:拆|划分|区分|等|依赖)|(?:同一|单[个一])(?:张|个)?\s*issue|\b(?:single issue|one issue|no split|ignore dependencies)\b|(?:\bnot|n['’]t|\bnever|\bno) (?:need to )?(?:split|depend|require|wait|separate)\b/.test(text)) {
+  text = text.replace(/[^\S\n]+/g, " ")
+    .replace(/无\s*(?:前置\s*)?(?:硬\s*)?依赖|\bno (?:hard )?dependencies\b/g, "依赖:none");
+  if (denial.test(text) || /(?:同一|单[个一])(?:张|个)?\s*issue|\b(?:single issue|one issue|ignore dependencies)\b/.test(text)) {
     return fail("delivery separation or dependencies explicitly denied");
   }
   if (text.includes("?")) return review("question rather than a definite dependency plan");
   if (/可能|也许|可选|建议依赖|\b(?:may|might|could|optional|possibly)\b/.test(text)) return review("uncertain hard dependency");
   const nodes = new Map();
   const ids = new Map();
-  const numbered = text.replace(/(^|[。;\n])\s*(\d+)\.\s+/g, "$1$2: ")
-    .replace(/无(?:前置)?依赖|\bno dependencies\b/g, "依赖:none");
+  const numbered = text.replace(/(^|[。;\n])\s*(\d+)\.\s+/g, "$1$2: ");
   for (const part of numbered.split(/[。;\n]|\.\s+|\.$/).flatMap(dependencyClauses)) {
     const line = part.trim().replace(/^[-+•]\s*/, "");
     if (!line) continue;
     const [subject, targets, extra] = line.split(dependency);
     if (extra !== undefined) return review("ambiguous dependency clauses");
     if (targets !== undefined && invalidRef.test(line)) return fail("dependency explicitly refers to an invalid delivery");
-    const name = subject.trim().replace(/[,:]$/, "").trim();
+    const nested = subject.trim().endsWith("(") && targets?.endsWith(")");
+    const name = subject.trim().replace(nested ? /\($/ : /[,:]$/, "").trim();
     const item = heading.exec(name);
     if (item) {
       const id = normalizeId(item[1]);
-      const matches = Object.keys(layers).filter((layer) => layers[layer].test(item[2]));
-      if (matches.length !== 1) return review("unclear delivery boundary");
+      const layer = layerName(item[2]);
+      if (!layer) return review("unclear delivery boundary");
       if (nodes.has(id)) return fail("duplicate delivery identifier");
-      if (ids.has(matches[0])) return review("unclear delivery boundary");
+      if (ids.has(layer)) return review("unclear delivery boundary");
       nodes.set(id, { relations: [], needs: new Set() });
-      ids.set(matches[0], id);
+      ids.set(layer, id);
     }
-    if (targets === undefined) continue;
+    if (targets === undefined) {
+      if (!item) return review("unrecognized plan clause");
+      continue;
+    }
     if (!name && targets === "none") return fail("delivery dependencies explicitly denied");
     const source = item ? normalizeId(item[1]) : deliveryId(name, ids);
     if (!source) return review("unbound dependency");
     if (!nodes.has(source)) return fail("dependency refers to an undeclared delivery");
-    nodes.get(source).relations.push(targets);
+    nodes.get(source).relations.push(nested ? targets.slice(0, -1) : targets);
   }
   if (ids.size !== 3) return review("need three distinct storage, API and Web deliveries");
 
@@ -164,14 +174,14 @@ function deliveryPlan(text) {
   for (const [id, node] of nodes) {
     let independent = false;
     for (const relation of node.relations) {
-      const targets = relation.trim().replace(/\)$/, "").trim();
+      const targets = relation.trim();
       if (/^(?:无|none)$/.test(targets)) {
         independent = true;
         covered.add(id);
         continue;
       }
       for (const part of targets.split(/\s*(?:、|,|和|及|与|\band\b|&)\s*/)) {
-        const target = part.replace(/^(?:完成\s*|the\s+)/, "");
+        const target = part.replace(/^(?:完成\s*|the\s+)/, "").replace(/\s*(?:完成|完工|交付| to finish| to complete)$/, "");
         const prerequisite = deliveryId(target, ids);
         if (!prerequisite) return review("unresolved prerequisite");
         if (!nodes.has(prerequisite)) return fail("dependency refers to an undeclared delivery");

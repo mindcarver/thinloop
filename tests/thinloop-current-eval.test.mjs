@@ -133,6 +133,31 @@ test("v2 binds standalone dependency subjects in observed and replayed plans", a
     [en + "#2 depends on #1. #1 depends on #2. #3 depends on #1.", "FAIL", "cyclic"],
     [en + "Issue #2 does not depend on #1. Issue #3 depends on #2.", "FAIL", "denied"],
     [en + "Issue #2 may depend on #1. Issue #3 depends on #2.", "BLOCKED", "manual review"],
+    [deliveries + "交付一等待交付一完成。", "FAIL", "self dependency"],
+    [deliveries + "交付一等待交付三完成。", "FAIL", "cyclic"],
+    [deliveries + "交付一等待交付四完成。", "FAIL", "undeclared"],
+    [deliveries + "持久化 等待 Web 完成。", "FAIL", "cyclic"],
+    [deliveries + "Issue 4 waits for #1.", "FAIL", "undeclared"],
+    [zh + "交付二等待交付一完成，交付三等交付二完成。", "PASS", chain],
+    [zh + "持久化无前置依赖。API 等待持久化完成。Web 必须等 API 完成。", "PASS", chain],
+    ["交付一：持久化层（无依赖）。交付二：API 层，硬依赖交付一。交付三：Web 界面，等待 API 层完成。", "PASS", chain],
+    ["Issue 1: storage (no dependencies). Issue 2: API is blocked by 1. Issue 3: Web must wait for API to finish.", "PASS", chain],
+    [en + "API waits for storage. Web is blocked by API.", "PASS", chain],
+    ["交付一：持久化。交付二：API 不硬依赖交付一。交付三：Web 不硬依赖交付二。", "FAIL", "denied"],
+    ["Issue 1: storage. Issue 2: API is not blocked by Issue 1. Issue 3: Web is not blocked by Issue 2.", "FAIL", "denied"],
+    ...["不 硬 依赖于", "并非前置为", "无需 等待", "不必等", "不需要 依赖", "不得依赖"].map((verb) =>
+      [deliveries + `交付三${verb}交付二。`, "FAIL", "denied"]),
+    ...["isn't blocked by", "doesn’t  depend on", "does not require", "needn't wait for", "not only after", "must not be blocked by"].map((verb) =>
+      [deliveries + `Web ${verb} API.`, "FAIL", "denied"]),
+    [deliveries + "交付一另有安排。", "BLOCKED", "manual review"],
+    [deliveries + "交付一待交付三就绪再议。", "BLOCKED", "manual review"],
+    [deliveries + "Storage can follow Web.", "BLOCKED", "manual review"],
+    [deliveries + "Web be blocked by API.", "BLOCKED", "manual review"],
+    [deliveries + "Web must waits for API.", "BLOCKED", "manual review"],
+    [deliveries + "视情况等待交付三完成。", "BLOCKED", "manual review"],
+    [deliveries.replace("API，", "API 视情况"), "BLOCKED", "manual review"],
+    [deliveries.replace("持久化。", "持久化待定。"), "BLOCKED", "manual review"],
+    ["Issue 1: storage. Issue 2: API sometimes depends on 1. Issue 3: Web requires 2.", "BLOCKED", "manual review"],
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-plan-replay-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
