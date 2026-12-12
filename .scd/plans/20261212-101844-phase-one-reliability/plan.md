@@ -1,8 +1,8 @@
 ---
-status: draft
+status: approved
 version: 1
 created_at: 2026-12-12T10:18:44+08:00
-updated_at: 2026-12-12T10:18:44+08:00
+updated_at: 2026-12-12T10:27:46+08:00
 recorded_timezone: Asia/Shanghai
 ---
 
@@ -30,4 +30,4 @@ recorded_timezone: Asia/Shanghai
 
 ## 批准与开工事件
 
-仅记录用户选择第一阶段的原话。技术选择、交付图 r1、建单与 A/B/C 开工待确认，见 [决策与事件](decisions.md)。不以计划提交、图校验通过或任务就绪代替批准。
+六份 v1、交付图 r1 及建单已批准（P1-D02），A → B → C 分别就绪后按序开工（P1-D03）。精确批准版本与用户依据见 [决策与事件](decisions.md)。
