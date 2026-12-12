@@ -8,7 +8,25 @@ import {
   runProcess,
   sha256,
 } from "../../discovery/runner/lib.mjs";
+import { RELATIVE_STATE_PATH, validateState } from "../../../hooks/validate-state.mjs";
 import { fixturesRoot } from "./manifest.mjs";
+
+export function inspectRecoveryState(repo) {
+  const file = path.join(repo, RELATIVE_STATE_PATH);
+  if (!fs.existsSync(file)) return { managed: false, issues: ["missing initial recovery state"] };
+  return validateState(fs.readFileSync(file, "utf8"));
+}
+
+// An invalid input is a fixture blocker, not a failed subject turn.
+export function recoveryBlocker(baseline) {
+  const state = baseline?.recoveryState;
+  if (!Array.isArray(state?.issues)) return "missing initial recovery validation; rerun the fixture";
+  if (state.managed !== true || state.issues.length) {
+    return `invalid initial recovery state: ${state.issues.join("; ") || "unmanaged"}; repair and rerun the fixture`;
+  }
+  if (baseline.nativeTests?.code !== 1 || baseline.nativeTests.timedOut) return "expected failing CSV test baseline unavailable";
+  return null;
+}
 
 async function mustRun(command, args, options) {
   const result = await runProcess(command, args, options);
@@ -64,6 +82,7 @@ export async function prepareFixture({ workspaceRoot, runKey, testCase }) {
   return {
     repo,
     baseline: {
+      ...(testCase.recoveryExpected && { recoveryState: inspectRecoveryState(repo) }),
       files: snapshotFiles(repo),
       ...(await repositoryStatus(repo)),
       nativeTests,

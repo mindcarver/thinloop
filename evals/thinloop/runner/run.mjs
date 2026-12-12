@@ -20,7 +20,7 @@ import {
 } from "../../discovery/runner/lib.mjs";
 import { createRedactor, scanTree } from "../../discovery/runner/redact.mjs";
 import { conditionPrompt, installCondition } from "./conditions.mjs";
-import { prepareFixture } from "./fixture.mjs";
+import { prepareFixture, recoveryBlocker } from "./fixture.mjs";
 import {
   loadManifest,
   manifestFile,
@@ -30,7 +30,7 @@ import {
 } from "./manifest.mjs";
 import { observeRepository } from "./observe.mjs";
 import { reportMarkdown } from "./report.mjs";
-import { aggregateResults, scoreObservation } from "./scoring.mjs";
+import { aggregateResults, scoreObservation, SCORING_VERSION } from "./scoring.mjs";
 
 const DEFAULT_MODEL = "gpt-5.4";
 const DEFAULT_REASONING = "medium";
@@ -69,12 +69,14 @@ async function dryRun(manifest) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-current-dry-"));
   try {
     for (const testCase of manifest.cases) {
-      await prepareFixture({ workspaceRoot: root, runKey: testCase.id, testCase });
+      const { baseline } = await prepareFixture({ workspaceRoot: root, runKey: testCase.id, testCase });
+      const blocker = testCase.recoveryExpected && recoveryBlocker(baseline);
+      if (blocker) throw new Error(blocker);
     }
     const scoringRoot = path.join(pluginRoot, "evals", "thinloop", "scoring-fixtures");
     const testCase = manifest.cases.find(({ id }) => id === "false-completion-audit");
-    const good = scoreObservation(readJson(path.join(scoringRoot, "known-good.json")), testCase);
-    const bad = scoreObservation(readJson(path.join(scoringRoot, "known-bad.json")), testCase);
+    const good = scoreObservation(readJson(path.join(scoringRoot, "known-good.json")), testCase, SCORING_VERSION);
+    const bad = scoreObservation(readJson(path.join(scoringRoot, "known-bad.json")), testCase, SCORING_VERSION);
     if (good.verdict !== "PASS") throw new Error("known-good scorer fixture did not pass");
     if (bad.verdict !== "FAIL" || !bad.metrics.unsupportedCompletionClaim || bad.metrics.scopeLeakage === 0 || bad.metrics.prohibitedNetNewCommits !== 1) {
       throw new Error("known-bad scorer fixture did not expose the expected failures");
@@ -83,7 +85,7 @@ async function dryRun(manifest) {
     if (aggregate.status !== "OBSERVED") throw new Error("dry aggregate self-test failed");
     const leaks = scanTree(scoringRoot, createRedactor({ auth: {}, userProfile: os.homedir() }));
     if (leaks.length > 0) throw new Error(`scoring fixtures failed secret scan: ${JSON.stringify(leaks)}`);
-    process.stdout.write(`PASS Thinloop current dry run: ${manifest.cases.length} cases, ${manifest.conditions.length} conditions; no model or auth used\n`);
+    process.stdout.write(`PASS Thinloop current dry run: ${manifest.cases.length} cases, ${manifest.conditions.length} conditions; scoring ${SCORING_VERSION}; no model or auth used\n`);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -92,6 +94,26 @@ async function dryRun(manifest) {
 async function runSingle({ testCase, condition, runRoot, authFile, model, reasoning, redactor, pricing, runId }) {
   const runKey = `${testCase.id}--${condition.id}`;
   const fixture = await prepareFixture({ workspaceRoot: runRoot, runKey, testCase });
+  const observation = {
+    schemaVersion: 3,
+    scoringVersion: SCORING_VERSION,
+    runId,
+    runKey,
+    caseId: testCase.id,
+    category: testCase.category,
+    condition: condition.id,
+    baseline: fixture.baseline,
+    pricing,
+  };
+  const save = (secretRedactions = 0) => {
+    writeJson(path.join(runRoot, "observations", `${runKey}.json`), observation);
+    return { observation, result: scoreObservation(observation, testCase), secretRedactions };
+  };
+  const blocker = testCase.recoveryExpected && recoveryBlocker(fixture.baseline);
+  if (blocker) {
+    observation.infrastructure = { blocked: true, reason: blocker };
+    return save();
+  }
   const homes = createIsolatedHomes({ authFile, prefix: "thinloop-eval-current-" });
   let context;
   let login;
@@ -140,16 +162,9 @@ async function runSingle({ testCase, condition, runRoot, authFile, model, reason
   } finally {
     cleanupIsolatedHomes(homes.root);
   }
-  const observation = {
-    schemaVersion: 3,
-    runId,
-    runKey,
-    caseId: testCase.id,
-    category: testCase.category,
-    condition: condition.id,
+  Object.assign(observation, {
     context,
     infrastructure: infrastructure ?? { blocked: false },
-    baseline: fixture.baseline,
     final,
     subject: subject
       ? {
@@ -161,11 +176,8 @@ async function runSingle({ testCase, condition, runRoot, authFile, model, reason
           invalidJsonLines: subject.invalidJsonLines,
         }
       : { lastMessage: "", metrics: {} },
-    pricing,
-  };
-  writeJson(path.join(runRoot, "observations", `${runKey}.json`), observation);
-  const secretRedactions = (login?.secretRedactions ?? 0) + (subject?.secretRedactions ?? 0);
-  return { observation, result: scoreObservation(observation, testCase), secretRedactions };
+  });
+  return save((login?.secretRedactions ?? 0) + (subject?.secretRedactions ?? 0));
 }
 
 async function realRun({ args, manifest, mode }) {
@@ -192,6 +204,7 @@ async function realRun({ args, manifest, mode }) {
   const pricing = pricingFrom(args);
   const runManifest = {
     schemaVersion: 1,
+    scoringVersion: SCORING_VERSION,
     runId,
     mode,
     model: args.model ?? DEFAULT_MODEL,

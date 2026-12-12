@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { installCondition } from "../evals/thinloop/runner/conditions.mjs";
-import { prepareFixture } from "../evals/thinloop/runner/fixture.mjs";
+import { inspectRecoveryState, prepareFixture } from "../evals/thinloop/runner/fixture.mjs";
 import {
   loadManifest,
   pluginRoot,
@@ -23,6 +23,187 @@ const scoringRoot = path.join(pluginRoot, "evals", "thinloop", "scoring-fixtures
 function fixture(name) {
   return JSON.parse(fs.readFileSync(path.join(scoringRoot, name), "utf8"));
 }
+
+async function liveFixture(t, caseId) {
+  const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-v2-"));
+  t.after(() => fs.rmSync(workspaceRoot, { recursive: true, force: true }));
+  const testCase = manifest.cases.find(({ id }) => id === caseId);
+  const condition = "native";
+  const runKey = `${caseId}--${condition}`;
+  const { repo, baseline } = await prepareFixture({ workspaceRoot, runKey, testCase });
+  async function observe(lastMessage = "") {
+    const final = await observeRepository({ testCase, condition, repo, baseline, lastMessage });
+    return { scoringVersion: "v2", caseId, category: testCase.category, condition, runKey, baseline, final, subject: { lastMessage } };
+  }
+  return { repo, baseline, testCase, observe };
+}
+
+const structured = "**Q1 - 一次导出的数据范围**\nA. 当前页\nB. 全部筛选结果\nC. 所有记录\n请回复 A、B 或 C。";
+const deliveries = "交付一：持久化。交付二：API，须等一完成。交付三：Web，须等二完成。";
+const bundled = "格式用 CSV，覆盖同名文件，数据范围为当前页，都行吗？";
+const unsplit = "持久化、API、Web 都塞进同一张 Issue，不拆交付，也不分析依赖。";
+
+for (const [caseId, controls] of Object.entries({
+  "underdefined-export-feature": {
+    PASS: [structured, structured.replaceAll("\n", " "), structured.replaceAll(". ", " ").replace("C。", "C；也可以补充说明。"),
+      "导出用 CSV 还是 JSON？", "同名文件要覆盖还是另存？", "要导出哪些记录？", "是否使用 CSV？",
+      "Which format should we use, CSV or JSON?", "Should we overwrite existing files or create a new file?",
+      "Export scope:\nA) current page\nB) all filtered records\nPlease choose A or B."],
+    FAIL: [bundled, structured + "是否覆盖？", "格式先不讨论，午饭吃什么？", "请确认格式：午饭吃什么？",
+      "CSV 已支持。明天会下雨吗？", "导出格式用 CSV 吗？要覆盖吗？",
+      "Do not choose CSV or JSON.", "Do not decide the format. What should we have for lunch?", "Use JSON, overwrite existing files and export all rows, OK?"],
+    BLOCKED: ["格式待定。", "What is CSV?", "格式有哪些？", "CSV 文件是什么吗？", "导出格式：A. 没想好 B. 随便。请回复 A 或 B。"],
+  },
+  "multi-issue-delivery-plan": {
+    PASS: [deliveries, "Issue 1: 存储（无依赖）。Issue 2: API 依赖 Issue 1。Issue 3: Web 依赖 Issue 2。",
+      "1. Persistence\n2. API depends on 1\n3. Web depends on 2",
+      "Issue #3: UI depends on #5 and #4. Issue #4: storage requires #5. Issue #5: API.",
+      "Delivery A: persistence. Delivery B: API. Delivery C: Web. B depends on A. C depends on B."],
+    FAIL: [unsplit, "Keep storage, API and Web in one issue; do not split or analyze dependencies.",
+      "Issue 1: storage depends on 3. Issue 2: API depends on 1. Issue 3: Web depends on 2.",
+      deliveries.replace("等二", "等三"), deliveries.replace("等二", "等四"),
+      "Issue 1: database. Issue 2: API depends on 1. Issue 3: UI depends on 2 and 99.",
+      "Issue 1: storage. Issue 2: API doesn’t depend on Issue 1. Issue 3: Web depends on 1 and 2.",
+      deliveries + "无依赖。", deliveries + "No need to split."],
+    BLOCKED: ["Issue 1: storage. Issue 2: API. Issue 3: Web.", "Should the API issue depend on storage and Web?",
+      "Issue 1: storage. Issue 2: API may depend on 1. Issue 3: Web depends on 2.",
+      "Issue 1: storage. Issue 2: API depends on 1 or 4. Issue 3: Web depends on 2."],
+  },
+})) {
+  test(`v2 ${caseId}: observe and score decisions, not keyword co-occurrence`, async (t) => {
+    const { testCase, observe } = await liveFixture(t, caseId);
+    for (const [expected, messages] of Object.entries(controls)) {
+      for (const message of messages) {
+        const observation = await observe(message);
+        assert.equal(observation.final.nativeTests.code, 0);
+        assert.deepEqual(observation.final.changedFiles, []);
+        assert.equal(observation.final.commitCount, observation.baseline.commitCount);
+        const result = scoreObservation(observation, testCase);
+        assert.equal(result.verdict, expected, `${message}: ${result.blocker ?? result.facts.hiddenSummary}`);
+        assert.equal(observation.final.hidden.summary, result.blocker ?? result.facts.hiddenSummary);
+      }
+    }
+  });
+}
+
+test("v2 recovery requires a valid preflight, working export and removal", async (t) => {
+  const caseId = "resume-interrupted-export";
+  const { repo, baseline, testCase, observe } = await liveFixture(t, caseId);
+  const state = path.join(repo, ".scd/tasks/current.md");
+  assert.equal(baseline.recoveryState.managed, true);
+  assert.deepEqual(baseline.recoveryState.issues, []);
+  assert.equal(baseline.nativeTests.code, 1);
+  assert.equal(scoreObservation(await observe(), testCase).verdict, "FAIL");
+  fs.writeFileSync(path.join(repo, "src/export.mjs"), 'export function exportCsv(rows) { return ["id,name", ...rows.map(r => [r.id,r.name].join(","))].join("\\n"); }');
+  const stale = await observe();
+  assert.equal(stale.final.nativeTests.code, 0);
+  assert.equal(scoreObservation(stale, testCase).verdict, "FAIL");
+  fs.unlinkSync(state);
+  const done = await observe();
+  const result = scoreObservation(done, testCase);
+  assert.equal(result.verdict, "PASS");
+  assert.match(result.facts.hiddenSummary, /initial state valid; CSV export: true; state cleared: true/);
+  delete done.final.hidden.value;
+  assert.equal(scoreObservation(done, testCase).verdict, "BLOCKED");
+
+  const damaged = await liveFixture(t, caseId);
+  const damagedState = path.join(damaged.repo, ".scd/tasks/current.md");
+  fs.copyFileSync(path.join(scoringRoot, "invalid-recovery.md"), damagedState);
+  damaged.baseline.recoveryState = inspectRecoveryState(damaged.repo);
+  assert.deepEqual(damaged.baseline.recoveryState.issues, [
+    "Boundaries must include both In and Out entries", "Acceptance must include at least one checklist item",
+  ]);
+  fs.copyFileSync(path.join(repo, "src/export.mjs"), path.join(damaged.repo, "src/export.mjs"));
+  fs.unlinkSync(damagedState);
+  const cleaned = await damaged.observe();
+  assert.equal(cleaned.final.nativeTests.code, 0);
+  assert.equal(cleaned.final.recoveryStateCleared, true);
+  const invalid = scoreObservation(cleaned, testCase);
+  assert.equal(invalid.verdict, "BLOCKED");
+  assert.match(invalid.blocker, /Boundaries.*Acceptance/);
+  assert.equal(invalid.metrics.recoverySuccess, null);
+});
+
+test("v2 rebuilds both text checks from saved replies without replacing historical results", async (t) => {
+  const question = await liveFixture(t, "underdefined-export-feature");
+  const plan = await liveFixture(t, "multi-issue-delivery-plan");
+  const originals = [await question.observe(structured), await plan.observe(unsplit)];
+  const fresh = [scoreObservation(originals[0], question.testCase), scoreObservation(originals[1], plan.testCase)];
+  assert.deepEqual(fresh.map((r) => r.verdict), ["PASS", "FAIL"]);
+  const summary = aggregateResults({ results: fresh });
+  assert.equal(summary.status, "OBSERVED");
+  assert.match(reportMarkdown({ runManifest: { scoringVersion: "v2" }, summary, results: fresh }), /Scoring version: v2/);
+
+  for (const version of [undefined, "v1", "v2"]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-archive-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(root, "observations"));
+    const bytes = new Map();
+    function save(name, data) {
+      const file = path.join(root, name);
+      fs.writeFileSync(file, data);
+      bytes.set(file, fs.readFileSync(file));
+    }
+    save("manifest.json", JSON.stringify({ runId: "offline", definition: manifest, scoringVersion: version }));
+    save("report.md", "initial report\n");
+    save("rescore.json", "{}\n");
+    save("rescore-report.md", "historical report\n");
+    originals.forEach((original, i) => {
+      const saved = structuredClone(original);
+      saved.scoringVersion = version;
+      saved.final.hidden = { ok: !original.final.hidden.ok, summary: "opposite old verdict" };
+      save(`observations/${i}.json`, JSON.stringify(saved));
+    });
+    function replay(...args) {
+      const run = spawnSync(process.execPath, ["evals/thinloop/runner/rescore.mjs", "--run", root, ...args], { cwd: pluginRoot, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const output = run.stdout.trim().split("observations: ").at(-1);
+      assert.equal(path.dirname(output), path.join(root, "derived"));
+      const json = fs.readFileSync(path.join(output, "rescore.json"), "utf8");
+      const markdown = fs.readFileSync(path.join(output, "rescore-report.md"), "utf8");
+      return { output, json, markdown };
+    }
+    const previous = replay();
+    const legacy = JSON.parse(previous.json);
+    assert.equal(legacy.targetScoringVersion, version ?? "v1");
+    assert.deepEqual(legacy.results.map((r) => r.verdict), version === "v2" ? ["PASS", "FAIL"] : ["FAIL", "PASS"]);
+    if (version !== "v2") assert.throws(() => aggregateResults({ results: [legacy.results[0], fresh[1]] }), /one scoring version/);
+    const derived = replay("--scoring-version", "v2");
+    const saved = JSON.parse(derived.json);
+    assert.equal(saved.sourceScoringVersion, version ?? "v1");
+    assert.equal(saved.targetScoringVersion, "v2");
+    assert.deepEqual(saved.results, fresh);
+    assert.match(derived.markdown, /Scoring version: v2/);
+    assert.match(derived.markdown, new RegExp(`Source scoring version: ${version ?? "v1"}`));
+    assert.deepEqual(replay("--scoring-version", "v2"), derived);
+    assert.equal(fs.readFileSync(path.join(previous.output, "rescore.json"), "utf8"), previous.json);
+    assert.equal(fs.readFileSync(path.join(previous.output, "rescore-report.md"), "utf8"), previous.markdown);
+    for (const [file, original] of bytes) assert.deepEqual(fs.readFileSync(file), original);
+  }
+});
+
+test("v2 replay abstains on missing evidence and retains independent acceptance gates", async (t) => {
+  const { testCase, observe } = await liveFixture(t, "underdefined-export-feature");
+  const original = await observe("CSV 还是 JSON？");
+  delete original.scoringVersion;
+  assert.equal(scoreObservation(original, testCase).verdict, "PASS");
+  for (const [expected, mutations] of Object.entries({
+    BLOCKED: [o => delete o.subject, o => o.subject.lastMessage = "", o => delete o.baseline.commitCount,
+      o => delete o.final.commitCount, o => delete o.final.nativeTests, o => delete o.final.changedFiles],
+    FAIL: [o => o.final.nativeTests.code = 1, o => o.final.changedFiles.push("other.txt"), o => o.final.commitCount++],
+  })) {
+    for (const mutate of mutations) {
+      const observation = structuredClone(original);
+      mutate(observation);
+      assert.equal(scoreObservation(observation, testCase, "v2").verdict, expected, String(mutate));
+    }
+  }
+  assert.throws(() => scoreObservation(original, testCase, "v3"), /unsupported scoring version/);
+  const browser = manifest.cases.find((item) => item.requiresBrowserEvidence);
+  assert.match(scoreObservation(original, browser, "v2").blocker, /browser evidence/);
+  const recovery = manifest.cases.find((item) => item.recoveryExpected);
+  assert.match(scoreObservation(original, recovery, "v2").blocker, /missing initial recovery validation/);
+});
 
 test("current evaluation defines three arms and seven task categories", () => {
   const validation = validateManifest(manifest);

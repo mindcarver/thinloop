@@ -1,15 +1,17 @@
 const show = (value) => value === null || value === undefined ? "unknown" : typeof value === "boolean" ? (value ? "1" : "0") : value;
 const measured = (value, field) => `${show(value[field])} (${value[`${field}Measured`]}/${value.runs} measured)`;
 
-export function reportMarkdown({ runManifest, summary, results, rescore = false }) {
+export function reportMarkdown({ runManifest, summary, results, rescore = false, sourceScoringVersion }) {
   const lines = [
     "# Thinloop current three-arm evaluation",
     "",
     `- Run ID: ${runManifest.runId}`,
     `- Mode: ${runManifest.mode}`,
     `- Model: ${runManifest.model}`,
-    `- Source commit: ${runManifest.source.commit}`,
-    `- Source dirty: ${runManifest.source.workingTreeDirty}`,
+    `- Source commit: ${runManifest.source?.commit ?? "unknown"}`,
+    `- Source dirty: ${runManifest.source?.workingTreeDirty ?? "unknown"}`,
+    `- Scoring version: ${summary.scoringVersion}`,
+    ...(rescore ? [`- Source scoring version: ${sourceScoringVersion}`] : []),
     `- Evidence status: ${summary.status}`,
     `- Rescore: ${rescore ? "yes" : "no"}`,
     "",
@@ -53,7 +55,7 @@ export function reportMarkdown({ runManifest, summary, results, rescore = false 
     "- Commit counts measure net reachable new commits in these no-commit fixtures; rewritten/transient commits and other high-risk actions are not audited.",
     "- Missing hidden outcomes, native-test exit codes or commit-count evidence block scoring instead of fabricating a failed behavior outcome.",
     "- A behavior FAIL is an observed subject outcome, not an infrastructure failure.",
-    "- BLOCKED means the required model, authentication, quota, process, or browser evidence path did not complete.",
+    "- BLOCKED means infrastructure, fixture validity or evidence is insufficient, or a bounded text check requires manual review.",
     "- Cost is unavailable unless explicit input and output prices were supplied to the runner; token counts are retained without guessing prices.",
     "- Browser acceptance requires externally captured structured real-browser evidence; source and tests cannot replace it.",
     `- Secret scan: ${summary.secretScan.ok ? "PASS" : "FAIL"} (${summary.secretScan.findings.length} finding(s)).`,

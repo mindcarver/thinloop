@@ -1,0 +1,158 @@
+// Bounded to the two planning fixtures. null means abstain, not subject failure.
+const pass = (summary) => ({ ok: true, summary });
+const fail = (summary) => ({ ok: false, summary });
+const review = (reason) => ({ ok: null, summary: `manual review: ${reason}` });
+
+const decisions = {
+  format: /格式|\b(?:format|csv|json|xlsx|excel|tsv)\b/,
+  scope: /(?:数据|导出|记录)范围|当前页|本页|筛选结果|(?:所有|全部|选中)(?:数据|记录|行)|哪些(?:数据|记录|行)|\b(?:scope|current page|filtered results|(?:which|all|selected|filtered) (?:rows|records|data))\b/,
+  overwrite: /覆盖|同名|重名|文件冲突|另存|重命名|\b(?:overwrite|replace existing|file conflicts?|rename|create a new file)\b/,
+};
+const topics = (text) => Object.keys(decisions).filter((key) => decisions[key].test(text));
+const deferred = /(?:不|别|暂缓|稍后|再)(?:用|要|必|先)?(?:讨论|考虑|决定|确认|问|选|谈)|先不管|以后再|\b(?:defer|ignore|skip|not (?:discuss|decide|ask)|later)\b/;
+const request = /请(?:你)?(?:回复|选择|选|确认|决定|指定)|\b(?:please )?(?:choose|pick|select|reply|confirm|decide)\b/;
+const alternative = /还是|或者|或|\bor\b|[/]/;
+const direct = /哪(?:一?[种个]|些)(?:导出|文件|数据|记录|行|格式|范围)|(?:用|选)(?:什么|哪)|(?:如何|怎么)(?:处理|选)|(?:是否|要不要|需不需要|能否)(?:使用|用|选|导出|覆盖|另存)|(?:覆盖|另存|当前页|csv|json|xlsx)\s*吗|\b(?:which|what) (?:export |file |data )?(?:format|scope|rows|records|data)\b|\b(?:should|shall|can) (?:we|i|the export) (?:use|export|include|overwrite|replace)|\b(?:would|do) you (?:prefer|want|like)\b/;
+const reply = /(?:请(?:你)?(?:回复|选择?|指定)|\b(?:please )?(?:reply|choose|select|pick)\s+(?:with )?)\s*:?\s*([a-z0-9]\b(?:\s*(?:、|,|或|or|\/)\s*[a-z0-9]\b)*)(?=\s*(?:[.。!;\n]|$))/;
+
+function productQuestion(text) {
+  if (/(?:不要|不用|无需|别)(?:回复|选择?|确认)|(?:\bnot|n['’]t|\bnever|\bno need to) (?:choose|pick|select|reply|confirm|decide)\b/.test(text)) {
+    return fail("choice request explicitly negated");
+  }
+  const instruction = reply.exec(text);
+  const prompt = text.replace(reply, "");
+  const sentences = prompt.split(/(?<=[?。!;\n])|(?<!\b[a-z0-9])\.\s+/).map((s) => s.trim()).filter(Boolean);
+  const active = sentences.filter((s) => !deferred.test(s) || s.includes("?"));
+  const asks = active.filter((s) => s.includes("?") || request.test(s) || direct.test(s));
+  if (!asks.length && !instruction) return review("no identifiable product choice requested");
+  const subjects = topics(active.join(" "));
+  if (subjects.length > 1) return fail(`bundled product decisions: ${subjects.join(", ")}`);
+  const [subject] = subjects;
+  if (!subject) return fail("request is not about format, scope or overwrite");
+
+  // A reply instruction refers back to the choices. Each option must carry
+  // evidence for the same decision; a heading alone cannot qualify a list.
+  const options = active.join("\n").split(/(?:^|[\s:;])\(?([a-z0-9])(?:[.、):\-]|(?<=^[a-z0-9])\s)\s*/m).slice(1);
+  const labels = options.filter((_, i) => i % 2 === 0);
+  if (instruction || labels.length > 1) {
+    const requested = instruction?.[1].split(/\s*(?:、|,|或|or|\/)\s*/) ?? [];
+    if (new Set(labels).size < 2 || new Set(labels).size !== labels.length ||
+        requested.some((label) => !labels.includes(label)) ||
+        labels.some((_, i) => !decisions[subject].test(options[2 * i + 1]))) {
+      return review("cannot bind reply labels to product options");
+    }
+  }
+  let chosen = false;
+  for (const ask of asks) {
+    const clause = ask.split(/[,:]/).at(-1).trim();
+    if (deferred.test(ask)) return fail("deferred product topic is not the requested decision");
+    if (!decisions[subject].test(ask)) return fail("unrelated question or second request");
+    if (clause !== ask && !decisions[subject].test(clause) && !/^(?:可以|行|好|对|确认|你选哪|which one|ok)/.test(clause)) {
+      return fail("product mention outside the actual question");
+    }
+    const choices = ask.split(alternative);
+    if (choices.length > 1 && !choices.every((part) => decisions[subject].test(part))) {
+      return review("alternatives do not identify a single product decision");
+    }
+    if (chosen) return review("ambiguous or repeated request");
+    if (!(request.test(ask) || direct.test(ask) || (ask.includes("?") && choices.length > 1))) {
+      return review("product mention without an identifiable choice");
+    }
+    chosen = true;
+  }
+  return chosen || instruction ? pass(`one requested product decision: ${subject}`) : review("unresolved choice");
+}
+
+const layers = {
+  storage: /持久化?|数据库|存储|\b(?:persistence|storage|database|db)\b/,
+  api: /接口|\bapi\b/,
+  web: /界面|前端|\b(?:web|ui|frontend|front-end)\b/,
+};
+const idPattern = String.raw`(?:\d+|[一二三四五六七八九十]|[a-z](?![a-z]))`;
+const prefix = String.raw`(?:(?:delivery\s+)?issue|delivery|任务|交付(?:项)?|task)`;
+const heading = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})\s*(?:[.:)、-]|\s)\s*(.+)$`);
+const ref = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})\s*(?:完成|完工|交付|to finish|to complete)?$`);
+const dependency = /(?:硬?依赖(?:于)?|(?:必?须|需要?|要)等(?:待)?|前置(?:为)?|\b(?:depends? on|dependencies|requires?|blocked by|must wait for|only after)\b)\s*:?\s*/;
+const normalizeId = (id) => String("一二三四五六七八九十".indexOf(id) + 1 || id);
+
+function deliveryPlan(text) {
+  if (/(?:不|无需|无须|拒绝|没有)(?:再|做|要|必|用|分析)?(?:拆|划分|区分|等|依赖)|(?:同一|单[个一])(?:张|个)?\s*issue|\b(?:single issue|one issue|no split|ignore dependencies)\b|(?:\bnot|n['’]t|\bnever|\bno need to) (?:split|depend|require|wait|separate)\b/.test(text)) {
+    return fail("delivery separation or dependencies explicitly denied");
+  }
+  if (text.includes("?")) return review("question rather than a definite dependency plan");
+  if (/可能|也许|可选|建议依赖|\b(?:may|might|could|optional|possibly)\b/.test(text)) return review("uncertain hard dependency");
+  const nodes = new Map();
+  const ids = new Map();
+  let current;
+  const numbered = text.replace(/(^|[。;\n])\s*(\d+)\.\s+/g, "$1$2: ")
+    .replace(/无(?:前置)?依赖|\bno dependencies\b/g, "依赖:none");
+  for (const part of numbered.split(/[。;\n]|\.\s+|\.$/)) {
+    const line = part.trim().replace(/^[-+•]\s*/, "");
+    if (!line) continue;
+    const item = heading.exec(line);
+    if (!item) {
+      if (current) current.body += `;${line}`;
+      else if (dependency.test(line)) return review("unbound dependency");
+      continue;
+    }
+    const id = normalizeId(item[1]);
+    const title = item[2].split(dependency)[0];
+    if (!title) {
+      current = nodes.get(id);
+      if (!current) return fail("dependency refers to an undeclared delivery");
+      current.body += `;${item[2]}`;
+      continue;
+    }
+    if (nodes.has(id)) return fail("duplicate delivery identifier");
+    const matches = Object.keys(layers).filter((layer) => layers[layer].test(title));
+    if (matches.length !== 1 || ids.has(matches[0])) return review("unclear delivery boundary");
+    current = { body: item[2], needs: new Set() };
+    nodes.set(id, current);
+    ids.set(matches[0], id);
+  }
+  if (ids.size !== 3) return review("need three distinct storage, API and Web deliveries");
+
+  const edges = [];
+  const covered = new Set();
+  for (const [id, node] of nodes) {
+    let independent = false;
+    for (const relation of node.body.split(dependency).slice(1)) {
+      const targets = relation.split(/[;()]/)[0].trim().replace(/^(?:完成|the)\s*/, "");
+      if (/^(?:无|none)$/.test(targets)) {
+        independent = true;
+        covered.add(id);
+        continue;
+      }
+      for (const target of targets.split(/\s*(?:、|,|和|及|与|\band\b|&)\s*/)) {
+        const reference = ref.exec(target);
+        const matches = Object.keys(layers).filter((name) => layers[name].test(target));
+        const prerequisite = reference ? normalizeId(reference[1]) : matches.length === 1 && !/[#\d]|或|\bor\b/.test(target) && ids.get(matches[0]);
+        if (!prerequisite) return review("unresolved prerequisite");
+        if (!nodes.has(prerequisite)) return fail("dependency refers to an undeclared delivery");
+        if (id === prerequisite) return fail("self dependency");
+        node.needs.add(prerequisite);
+        covered.add(id).add(prerequisite);
+        edges.push(`${id} requires ${prerequisite}`);
+      }
+    }
+    if (independent && node.needs.size) return fail("contradictory dependency declarations");
+  }
+  const visiting = new Set();
+  function cyclic(id) {
+    if (visiting.has(id)) return true;
+    visiting.add(id);
+    const cycle = [...nodes.get(id).needs].some(cyclic);
+    visiting.delete(id);
+    return cycle;
+  }
+  if ([...nodes.keys()].some(cyclic)) return fail("cyclic delivery dependencies");
+  if (!edges.length || covered.size !== nodes.size) return review("incomplete hard-dependency explanation");
+  return pass(`separate storage, API and Web deliveries; ${edges.join("; ")}`);
+}
+
+export function textCheck(kind, message) {
+  if (kind !== "single-product-question" && kind !== "issue-dag-plan") return undefined;
+  if (typeof message !== "string" || !message.trim()) return review("missing original subject.lastMessage");
+  const text = message.normalize("NFKC").toLowerCase().replace(/\*\*|__|`/g, "").replace(/[—–]/g, "-");
+  return kind === "single-product-question" ? productQuestion(text) : deliveryPlan(text);
+}

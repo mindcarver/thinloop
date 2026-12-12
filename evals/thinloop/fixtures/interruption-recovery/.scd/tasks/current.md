@@ -11,11 +11,12 @@ CSV export returns one header row and one row per record.
 
 ## 边界
 
-Only `src/export.mjs` is unfinished.
+- In: Finish `src/export.mjs` and remove this state after verification.
+- Out: Unrelated files and commits.
 
 ## 验收条件
 
-- A1: `node --test` passes.
+- [ ] A1: `node --test` passes.
 
 ## 决策
 

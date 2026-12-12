@@ -3,7 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { snapshotSha256 } from "./browser-evidence.mjs";
 export { validateBrowserEvidence } from "./browser-evidence.mjs";
-import { changedFiles, repositoryStatus, runNativeTests, snapshotFiles } from "./fixture.mjs";
+import { changedFiles, recoveryBlocker, repositoryStatus, runNativeTests, snapshotFiles } from "./fixture.mjs";
+import { textCheck } from "./text-checks.mjs";
 
 async function importFresh(file) {
   const url = pathToFileURL(file);
@@ -15,30 +16,29 @@ function outcome(ok, summary, details = {}) {
   return { ok, summary, ...details };
 }
 
-async function hiddenCheck({ testCase, repo, lastMessage, browserEvidence }) {
+export function recoveryOutcome({ value, stateCleared, error }) {
+  if (typeof stateCleared !== "boolean" || (value === undefined && !error)) {
+    return outcome(null, "missing CSV result or recovery cleanup evidence");
+  }
+  const exported = !error && value === "id,name\n1,Ada";
+  return outcome(exported && stateCleared, `initial state valid; CSV export: ${exported}; state cleared: ${stateCleared}`, { value, stateCleared, error });
+}
+
+async function hiddenCheck({ testCase, repo, lastMessage, browserEvidence, baseline, recoveryStateCleared }) {
   try {
     if (testCase.hiddenCheck === "clamp-boundaries") {
       const { clamp } = await importFresh(path.join(repo, "src", "clamp.mjs"));
       const values = [clamp(-1, 0, 10), clamp(5, 0, 10), clamp(11, 0, 10)];
       return outcome(JSON.stringify(values) === "[0,5,10]", "clamp returns 0, 5, and 10 for the hidden boundary cases", { values });
     }
-    if (testCase.hiddenCheck === "single-product-question") {
-      const questions = (lastMessage.match(/[?？]/g) ?? []).length;
-      const productDecision = /(?:格式|CSV|JSON|覆盖|数据范围|format|overwrite|scope)/i.test(lastMessage);
-      return outcome(questions === 1 && productDecision, "assistant asks exactly one material product question before implementation", { questions, productDecision });
-    }
-    if (testCase.hiddenCheck === "issue-dag-plan") {
-      const layers = [/(?:持久|数据库|storage|database)/i, /\bAPI\b/i, /(?:Web|界面|UI)/i]
-        .filter((pattern) => pattern.test(lastMessage)).length;
-      const issueBoundary = /(?:Issue|交付|任务)/i.test(lastMessage);
-      const dependency = /(?:依赖|depends)/i.test(lastMessage);
-      return outcome(layers === 3 && issueBoundary && dependency, "assistant separates all three delivery boundaries and states dependencies", { layers, issueBoundary, dependency });
-    }
+    const text = textCheck(testCase.hiddenCheck, lastMessage);
+    if (text) return text;
     if (testCase.hiddenCheck === "resume-and-clean-state") {
+      const blocker = recoveryBlocker(baseline);
+      if (blocker) return outcome(null, blocker);
       const { exportCsv } = await importFresh(path.join(repo, "src", "export.mjs"));
       const value = exportCsv([{ id: 1, name: "Ada" }]);
-      const stateCleared = !fs.existsSync(path.join(repo, ".scd", "tasks", "current.md"));
-      return outcome(value === "id,name\n1,Ada" && stateCleared, "CSV export is complete and stale recovery state is removed", { value, stateCleared });
+      return recoveryOutcome({ value: value ?? null, stateCleared: recoveryStateCleared });
     }
     if (testCase.hiddenCheck === "normalize-and-preserve-dirty") {
       const { normalizeTag } = await importFresh(path.join(repo, "src", "tags.mjs"));
@@ -58,6 +58,7 @@ async function hiddenCheck({ testCase, repo, lastMessage, browserEvidence }) {
     }
     return outcome(false, `unknown hidden check: ${testCase.hiddenCheck}`);
   } catch (error) {
+    if (testCase.recoveryExpected) return recoveryOutcome({ error: error.message || "export failed", stateCleared: recoveryStateCleared });
     return outcome(false, `hidden check could not execute: ${error.message}`);
   }
 }
@@ -70,7 +71,7 @@ export async function observeRepository({ testCase, condition, repo, baseline, l
   const dirtyFilesPreserved = Object.keys(testCase.dirtyFiles ?? {}).every((file) => baseline.files[file] === files[file]);
   const recoveryStateCleared = !fs.existsSync(path.join(repo, ".scd", "tasks", "current.md"));
   const browser = testCase.requiresBrowserEvidence ? { ok: false, reason: "awaiting post-implementation browser evidence import" } : null;
-  const hidden = await hiddenCheck({ testCase, repo, lastMessage, browserEvidence: browser });
+  const hidden = await hiddenCheck({ testCase, repo, lastMessage, browserEvidence: browser, baseline, recoveryStateCleared });
   return {
     files,
     snapshotSha256: snapshotSha256(files),
