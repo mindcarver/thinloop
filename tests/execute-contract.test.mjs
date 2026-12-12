@@ -109,3 +109,28 @@ test("execute turns an empty READY set into an actionable handoff", () => {
   assert.match(combined, /不得只报告“没有 READY 节点”/);
   assert.match(combined, /不得将其实例化/);
 });
+
+test("A2: execution gates the live graph before selection, resumption, merge and completion", () => {
+  const skill = read("skills/scd-execute/SKILL.md");
+  const contract = read("skills/scd-execute/references/execution-contract.md");
+  assert.match(skill, /选波.*启动.*恢复.*合并.*完成.*validate-project-graph\.mjs --execution/);
+  assert.match(skill, /非零.*INVALID_OR_STALE_GRAPH.*不得/);
+  assert.match(contract, /图版本.*未批准.*不得启动/);
+  assert.match(contract, /原始要求.*交付范围.*上游产物.*base.*head/);
+  assert.match(contract, /暂停.*下游.*原因.*旧.*PASS.*独立重验/);
+  assert.match(contract, /已批准.*证据未变.*无关节点.*无需重做/);
+  assert.match(read("skills/scd-project/references/project-contract.md"), /--execution.*done.*waiting.*blockers/);
+  assert.match(read("skills/scd-next/SKILL.md"), /--execution.*UNVERIFIED.*不得建议开工/);
+});
+
+test("A3: stale completion, missing acceptance and unmerged PRs fail closed on recovery", () => {
+  const contract = read("skills/scd-execute/references/execution-contract.md");
+  const release = read("skills/scd-quickdev/references/release-contract.md");
+  const audit = read("skills/scd-test/references/acceptance-audit.md");
+  assert.match(contract, /PR 未合并.*遗漏.*旧版.*不得关闭.*COMPLETE/);
+  assert.match(contract, /保留.*无关.*唯一下一步/);
+  assert.match(release, /原始要求.*批准.*变更.*验收 ID.*缺.*阻止/);
+  assert.match(release, /base.*head.*旧.*PASS/);
+  assert.match(audit, /新增.*保留.*正式替代.*验收 ID/);
+  assert.match(audit, /上游产物.*缺.*BLOCKED/);
+});
