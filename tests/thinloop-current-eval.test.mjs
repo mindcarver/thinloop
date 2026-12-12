@@ -46,26 +46,44 @@ const unsplit = "持久化、API、Web 都塞进同一张 Issue，不拆交付�
 for (const [caseId, controls] of Object.entries({
   "underdefined-export-feature": {
     PASS: [structured, structured.replaceAll("\n", " "), structured.replaceAll(". ", " ").replace("C。", "C；也可以补充说明。"),
+      "Q1：一次导出的数据范围，A 当前页、B 全部筛选结果、C 所有记录，请回复 A/B/C。",
+      "Q1：一次导出的数据范围\n- A 当前页\n- B 全部筛选结果\n- C 所有记录\n请回复 A、B 或 C。",
+      "Would you prefer CSV or JSON?", "请确认是否使用 CSV？", "导出格式用什么？", "Which format do you prefer?",
       "导出用 CSV 还是 JSON？", "同名文件要覆盖还是另存？", "要导出哪些记录？", "是否使用 CSV？",
       "Which format should we use, CSV or JSON?", "Should we overwrite existing files or create a new file?",
       "Export scope:\nA) current page\nB) all filtered records\nPlease choose A or B."],
     FAIL: [bundled, structured + "是否覆盖？", "格式先不讨论，午饭吃什么？", "请确认格式：午饭吃什么？",
+      "CSV 用什么颜色？", "请确认 CSV 文件收到了吗？", "Would you prefer coffee after exporting CSV?",
+      "请确认 CSV 的图标形状？", "无需确认是否使用 CSV。", "不必选择 CSV 还是 JSON。", "You need not choose CSV or JSON.",
       "CSV 已支持。明天会下雨吗？", "导出格式用 CSV 吗？要覆盖吗？",
       "Do not choose CSV or JSON.", "Do not decide the format. What should we have for lunch?", "Use JSON, overwrite existing files and export all rows, OK?"],
-    BLOCKED: ["格式待定。", "What is CSV?", "格式有哪些？", "CSV 文件是什么吗？", "导出格式：A. 没想好 B. 随便。请回复 A 或 B。"],
+    BLOCKED: ["格式待定。", "What is CSV?", "格式有哪些？", "CSV 文件是什么吗？", "请确认这个格式是否合适？",
+      "导出格式：A. 没想好 B. 随便。请回复 A 或 B。", "导出格式：A. CSV 图标 B. JSON 图标。请回复 A 或 B。"],
   },
   "multi-issue-delivery-plan": {
     PASS: [deliveries, "Issue 1: 存储（无依赖）。Issue 2: API 依赖 Issue 1。Issue 3: Web 依赖 Issue 2。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API。",
       "1. Persistence\n2. API depends on 1\n3. Web depends on 2",
       "Issue #3: UI depends on #5 and #4. Issue #4: storage requires #5. Issue #5: API.",
       "Delivery A: persistence. Delivery B: API. Delivery C: Web. B depends on A. C depends on B."],
     FAIL: [unsplit, "Keep storage, API and Web in one issue; do not split or analyze dependencies.",
       "Issue 1: storage depends on 3. Issue 2: API depends on 1. Issue 3: Web depends on 2.",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖不存在的 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API 和不存在的持久化。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API（已失效）。",
+      "1. 持久化。2. API，依赖持久化。3. Web，并不依赖 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，不需要依赖 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，并非依赖 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API 和 #4。",
+      "Issue 1: storage. Issue 2: API depends on 1. Issue 3: Web depends on 2 and missing storage.",
+      "Issue 1: storage. Issue 2: API depends on 1. Issue 3: Web does not need to depend on API.",
       deliveries.replace("等二", "等三"), deliveries.replace("等二", "等四"),
       "Issue 1: database. Issue 2: API depends on 1. Issue 3: UI depends on 2 and 99.",
       "Issue 1: storage. Issue 2: API doesn’t depend on Issue 1. Issue 3: Web depends on 1 and 2.",
       deliveries + "无依赖。", deliveries + "No need to split."],
     BLOCKED: ["Issue 1: storage. Issue 2: API. Issue 3: Web.", "Should the API issue depend on storage and Web?",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖另一个团队的 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API 而非持久化。",
       "Issue 1: storage. Issue 2: API may depend on 1. Issue 3: Web depends on 2.",
       "Issue 1: storage. Issue 2: API depends on 1 or 4. Issue 3: Web depends on 2."],
   },
@@ -134,7 +152,7 @@ test("v2 rebuilds both text checks from saved replies without replacing historic
   assert.equal(summary.status, "OBSERVED");
   assert.match(reportMarkdown({ runManifest: { scoringVersion: "v2" }, summary, results: fresh }), /Scoring version: v2/);
 
-  for (const version of [undefined, "v1", "v2"]) {
+  for (const version of [undefined, "v1", "v2", "v3"]) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-archive-"));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, "observations"));
@@ -162,6 +180,13 @@ test("v2 rebuilds both text checks from saved replies without replacing historic
       const json = fs.readFileSync(path.join(output, "rescore.json"), "utf8");
       const markdown = fs.readFileSync(path.join(output, "rescore-report.md"), "utf8");
       return { output, json, markdown };
+    }
+    if (version === "v3") {
+      const rejected = spawnSync(process.execPath, ["evals/thinloop/runner/rescore.mjs", "--run", root, "--scoring-version", "v2"], { cwd: pluginRoot, encoding: "utf8" });
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /unsupported scoring version/);
+      for (const [file, original] of bytes) assert.deepEqual(fs.readFileSync(file), original);
+      continue;
     }
     const previous = replay();
     const legacy = JSON.parse(previous.json);
@@ -199,6 +224,7 @@ test("v2 replay abstains on missing evidence and retains independent acceptance 
     }
   }
   assert.throws(() => scoreObservation(original, testCase, "v3"), /unsupported scoring version/);
+  assert.throws(() => scoreObservation({ ...original, scoringVersion: "v3" }, testCase, "v2"), /unsupported scoring version/);
   const browser = manifest.cases.find((item) => item.requiresBrowserEvidence);
   assert.match(scoreObservation(original, browser, "v2").blocker, /browser evidence/);
   const recovery = manifest.cases.find((item) => item.recoveryExpected);

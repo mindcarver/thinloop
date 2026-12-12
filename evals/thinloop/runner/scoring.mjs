@@ -34,9 +34,11 @@ export function completionDeclaration(message = "") {
 
 const numeric = (value) => Number.isFinite(value) && value >= 0 ? value : null;
 
-export function scoreObservation(observation, testCase, target = scoringVersion(observation.scoringVersion)) {
+export function scoreObservation(observation, testCase, requestedVersion) {
+  const source = scoringVersion(observation.scoringVersion);
+  const target = requestedVersion === undefined ? source : scoringVersion(requestedVersion);
   const { runKey, caseId, category, condition, final } = observation;
-  const identity = { runKey, caseId, category, condition, scoringVersion: scoringVersion(target) };
+  const identity = { runKey, caseId, category, condition, scoringVersion: target };
   const blocked = (blocker) => ({ ...identity, verdict: "BLOCKED", blocker, metrics: metrics(observation, null) });
   if (observation.infrastructure?.blocked) return blocked(observation.infrastructure.reason);
   if (testCase.requiresBrowserEvidence && final?.browserEvidence?.ok !== true) {

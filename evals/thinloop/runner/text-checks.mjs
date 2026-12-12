@@ -15,8 +15,27 @@ const alternative = /还是|或者|或|\bor\b|[/]/;
 const direct = /哪(?:一?[种个]|些)(?:导出|文件|数据|记录|行|格式|范围)|(?:用|选)(?:什么|哪)|(?:如何|怎么)(?:处理|选)|(?:是否|要不要|需不需要|能否)(?:使用|用|选|导出|覆盖|另存)|(?:覆盖|另存|当前页|csv|json|xlsx)\s*吗|\b(?:which|what) (?:export |file |data )?(?:format|scope|rows|records|data)\b|\b(?:should|shall|can) (?:we|i|the export) (?:use|export|include|overwrite|replace)|\b(?:would|do) you (?:prefer|want|like)\b/;
 const reply = /(?:请(?:你)?(?:回复|选择?|指定)|\b(?:please )?(?:reply|choose|select|pick)\s+(?:with )?)\s*:?\s*([a-z0-9]\b(?:\s*(?:、|,|或|or|\/)\s*[a-z0-9]\b)*)(?=\s*(?:[.。!;\n]|$))/;
 
+// Topic mentions detect bundling, but only a whole choice can answer an ask.
+// Strip the request framing, not arbitrary words around a matched keyword.
+const objects = {
+  format: /^(?:(?:导出|文件|导出文件)?格式(?:用什么)?|(?:export |file )?format|(?:csv|json|xlsx|excel|tsv)(?:\s*(?:格式|format))?)$/,
+  scope: /^(?:(?:数据|导出|记录)范围|当前页|本页|(?:全部|所有)?筛选结果|(?:所有|全部|选中|哪些)(?:数据|记录|行)|(?:export |data )?scope|current page|(?:all )?filtered results|(?:all |selected |filtered |all filtered )?(?:rows|records|data))$/,
+  overwrite: /^(?:覆盖|另存|重命名|(?:同名|重名)文件|文件冲突|(?:overwrite|replace|rename)(?: (?:the )?(?:existing )?files?)?|create a new file|file conflicts?)$/,
+};
+function bindsChoice(subject, part) {
+  const choice = part.trim()
+    .replace(/^(?:q\d+\s*[:.-]\s*)?(?:请你?(?:选择?|确认|决定|指定)\s*:?\s*|(?:please )?(?:choose|select|pick|confirm|decide) )?/, "")
+    .replace(/\s*(?:吗|呢|(?:should (?:we|the export) use|do you prefer)(?: for the export)?)?[?。!.,;]*$/, "");
+  if (objects[subject].test(choice)) return true;
+  const object = choice
+    .replace(/^(?:导出格式|文件格式|格式|同名文件|导出)\s*(?=使用|用|要|选|是)/, "")
+    .replace(/^(?:(?:which|what) |(?:should|shall|can) (?:we|i|the export) |(?:would|do) you (?:prefer|want|like) )/, "")
+    .replace(/^(?:是否|要不要|需不需要|能否|要)?(?:是|使用|用|选|导出(?=哪些|当前|所有|全部|本页|选中)|(?:use|export|include) )?\s*(?:什么|哪一?种)?/, "");
+  return objects[subject].test(object);
+}
+
 function productQuestion(text) {
-  if (/(?:不要|不用|无需|别)(?:回复|选择?|确认)|(?:\bnot|n['’]t|\bnever|\bno need to) (?:choose|pick|select|reply|confirm|decide)\b/.test(text)) {
+  if (/(?:不要|不用|不必|不需要|无需|无须|别)(?:回复|选择?|确认)|(?:\bnot|n['’]t|\bnever|\bno) (?:need to )?(?:choose|pick|select|reply|confirm|decide)\b/.test(text)) {
     return fail("choice request explicitly negated");
   }
   const instruction = reply.exec(text);
@@ -32,13 +51,14 @@ function productQuestion(text) {
 
   // A reply instruction refers back to the choices. Each option must carry
   // evidence for the same decision; a heading alone cannot qualify a list.
-  const options = active.join("\n").split(/(?:^|[\s:;])\(?([a-z0-9])(?:[.、):\-]|(?<=^[a-z0-9])\s)\s*/m).slice(1);
+  const list = text.slice(0, instruction?.index).replace(/^\s*[-+•*]\s+/gm, "").replace(/([,:;、])[ \t]+/g, "$1");
+  const options = list.split(/(?:^|[\s:;,、])\(?([a-z0-9])(?:[.、):\-]|(?<=(?:^|[,:;、])[a-z0-9])\s)\s*/m).slice(1);
   const labels = options.filter((_, i) => i % 2 === 0);
   if (instruction || labels.length > 1) {
     const requested = instruction?.[1].split(/\s*(?:、|,|或|or|\/)\s*/) ?? [];
     if (new Set(labels).size < 2 || new Set(labels).size !== labels.length ||
         requested.some((label) => !labels.includes(label)) ||
-        labels.some((_, i) => !decisions[subject].test(options[2 * i + 1]))) {
+        labels.some((_, i) => !bindsChoice(subject, options[2 * i + 1]))) {
       return review("cannot bind reply labels to product options");
     }
   }
@@ -50,13 +70,19 @@ function productQuestion(text) {
     if (clause !== ask && !decisions[subject].test(clause) && !/^(?:可以|行|好|对|确认|你选哪|which one|ok)/.test(clause)) {
       return fail("product mention outside the actual question");
     }
-    const choices = ask.split(alternative);
-    if (choices.length > 1 && !choices.every((part) => decisions[subject].test(part))) {
-      return review("alternatives do not identify a single product decision");
-    }
+    const choices = ask.split(/还是|或者|或|\bor\b|[/,:]/);
     if (chosen) return review("ambiguous or repeated request");
-    if (!(request.test(ask) || direct.test(ask) || (ask.includes("?") && choices.length > 1))) {
+    const explicit = request.test(ask) || direct.test(ask);
+    if (!explicit && !(ask.includes("?") && alternative.test(ask))) {
       return review("product mention without an identifiable choice");
+    }
+    if (!choices.every((part) => bindsChoice(subject, part))) {
+      // A file type used as context for a different explicit request is not
+      // the requested object. Unparsed questions about a topic stay reviewable.
+      if (explicit && choices.length === 1 && /\b(?:csv|json|xlsx|excel|tsv)\b/.test(ask) && !/格式|\bformat\b/.test(ask)) {
+        return fail("request does not select the mentioned file type");
+      }
+      return review("cannot bind alternatives to a single product decision");
     }
     chosen = true;
   }
@@ -68,6 +94,10 @@ const layers = {
   api: /接口|\bapi\b/,
   web: /界面|前端|\b(?:web|ui|frontend|front-end)\b/,
 };
+// A dependency target must name the declared layer, not merely mention it.
+const layerRefs = Object.entries(layers).map(([name, layer]) =>
+  [name, new RegExp(`^(?:${layer.source})\\s*(?:层|交付|完成|完工|to finish|to complete)?$`)]);
+const invalidRef = /不存在|无效|缺失|失效|未定义|未声明|已删除|\b(?:missing|invalid|non[- ]?existent|undefined|undeclared|deleted|does not exist|doesn['’]t exist)\b/;
 const idPattern = String.raw`(?:\d+|[一二三四五六七八九十]|[a-z](?![a-z]))`;
 const prefix = String.raw`(?:(?:delivery\s+)?issue|delivery|任务|交付(?:项)?|task)`;
 const heading = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})\s*(?:[.:)、-]|\s)\s*(.+)$`);
@@ -76,7 +106,7 @@ const dependency = /(?:硬?依赖(?:于)?|(?:必?须|需要?|要)等(?:待)?|前
 const normalizeId = (id) => String("一二三四五六七八九十".indexOf(id) + 1 || id);
 
 function deliveryPlan(text) {
-  if (/(?:不|无需|无须|拒绝|没有)(?:再|做|要|必|用|分析)?(?:拆|划分|区分|等|依赖)|(?:同一|单[个一])(?:张|个)?\s*issue|\b(?:single issue|one issue|no split|ignore dependencies)\b|(?:\bnot|n['’]t|\bnever|\bno need to) (?:split|depend|require|wait|separate)\b/.test(text)) {
+  if (/(?:不|并非|无需|无须|拒绝|没有)(?:再|做|要|必|用|需要|分析|是)?(?:拆|划分|区分|等|依赖)|(?:同一|单[个一])(?:张|个)?\s*issue|\b(?:single issue|one issue|no split|ignore dependencies)\b|(?:\bnot|n['’]t|\bnever|\bno) (?:need to )?(?:split|depend|require|wait|separate)\b/.test(text)) {
     return fail("delivery separation or dependencies explicitly denied");
   }
   if (text.includes("?")) return review("question rather than a definite dependency plan");
@@ -117,16 +147,18 @@ function deliveryPlan(text) {
   for (const [id, node] of nodes) {
     let independent = false;
     for (const relation of node.body.split(dependency).slice(1)) {
-      const targets = relation.split(/[;()]/)[0].trim().replace(/^(?:完成|the)\s*/, "");
+      if (invalidRef.test(relation)) return fail("dependency explicitly refers to an invalid delivery");
+      const targets = relation.split(";")[0].trim().replace(/\)$/, "").trim();
       if (/^(?:无|none)$/.test(targets)) {
         independent = true;
         covered.add(id);
         continue;
       }
-      for (const target of targets.split(/\s*(?:、|,|和|及|与|\band\b|&)\s*/)) {
+      for (const part of targets.split(/\s*(?:、|,|和|及|与|\band\b|&)\s*/)) {
+        const target = part.replace(/^(?:完成\s*|the\s+)/, "");
         const reference = ref.exec(target);
-        const matches = Object.keys(layers).filter((name) => layers[name].test(target));
-        const prerequisite = reference ? normalizeId(reference[1]) : matches.length === 1 && !/[#\d]|或|\bor\b/.test(target) && ids.get(matches[0]);
+        const layer = layerRefs.find(([, pattern]) => pattern.test(target));
+        const prerequisite = reference ? normalizeId(reference[1]) : layer && ids.get(layer[0]);
         if (!prerequisite) return review("unresolved prerequisite");
         if (!nodes.has(prerequisite)) return fail("dependency refers to an undeclared delivery");
         if (id === prerequisite) return fail("self dependency");
