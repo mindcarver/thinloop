@@ -2,7 +2,7 @@
 status: approved
 version: 1
 created_at: 2026-12-12T17:14:44+08:00
-updated_at: 2026-12-12T17:16:38+08:00
+updated_at: 2026-12-12T18:05:55+08:00
 recorded_timezone: Asia/Shanghai
 ---
 
@@ -21,3 +21,8 @@ recorded_timezone: Asia/Shanghai
 
 - P2-D02 · 方案批准，包含全部技术选择及建单。occurred_at 为 null，recorded_at 为 2026-12-12T17:16:38+08:00。
 - P2-D03 · 授权按依赖依次实施 efficiency-benchmark 与 quickdev-efficiency、集成验收，现有额度最多 12 次真实任务，不额外付费。occurred_at 为 null，recorded_at 为 2026-12-12T17:16:38+08:00。
+
+## P2-D04 · 实测取舍确认
+
+- 沿用 P2-D02/03 的六份 v1 和图 r1，目标候选 eb1fc10769934ad059bfbf1bf4aa706aafc7acb7，范围仅 #170 的合并判断。原始消息时间未提供，occurred_at 为 null，recorded_at 为 2026-12-12T18:05:55+08:00。
+- 用户获知 12 次行为通过、Token 降低 6.32%、边界修复增加 21.09%、总耗时增加 3.99%、重复调查降幅未知后，明确回复“接受本轮取舍，独验通过后合并，明确记录未达标”。未改目标、验收要求或预算。授权的 12 次实测已全部使用。

@@ -514,3 +514,29 @@ test("quickdev evidence and release permit controlled WAIVED only for non-P0 non
     assert.match(text, /不得把 `UNVERIFIED` 或部分验证行为提升为 `PASS`/, name);
   }
 });
+
+test("B1: reuse only complete same-input evidence, never required independent checks", () => {
+  const evidence = read("skills/scd-quickdev/references/evidence-contract.md");
+  assert.match(entry, /同一上下文.*来源和版本.*只读一次/);
+  assert.match(entry, /合并.*独立.*只读操作/);
+  assert.match(evidence, /输入.*环境.*未变.*成功.*完整.*复用/);
+  assert.match(evidence, /失败.*截断.*过期.*不得复用/);
+  assert.match(evidence, /实时.*独立验收.*规定复跑.*不得省略/);
+});
+
+test("B2: load by approved scope without converting a local stop into a release exemption", () => {
+  assert.match(entry, /仅限本地.*不预读.*发布.*不得.*交付完成/);
+  assert.match(entry, /L0.*紧凑.*不.*探索.*子 Agent/);
+  assert.match(entry, /L1.*L2.*精确.*计划/);
+  assert.match(entry, /范围扩大.*重判.*暂停.*重确认/);
+});
+
+test("B3: delegate by reference, reject stale targets before blind acceptance", () => {
+  const handoff = release.split("### 验收者交接")[1].split("### Blind-First")[0];
+  const blind = read("skills/scd-test/references/acceptance-audit.md").split("### 第一步")[1].split("### 第二步")[0];
+  assert.match(handoff, /只传.*范围.*验收 ID.*工作树.*证据位置/);
+  assert.match(handoff, /不继承实施对话/);
+  assert.match(handoff, /不要提供实施 Agent 的结论/);
+  assert.match(blind, /亲读.*原始要求.*批准.*实时 Issue.*完整差异/);
+  assert.match(blind, /base.*head.*SHA.*缺失.*漂移.*补证.*BLOCKED/);
+});
