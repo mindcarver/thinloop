@@ -72,6 +72,12 @@ export function eventEvidence(events, quickdevFiles) {
   };
 }
 
+export function evidenceInventory(output) {
+  return relativeFiles(output)
+    .filter(file => file !== "evidence.json" && !file.includes("/.git/"))
+    .map(file => ({ file, sha256: sha256(fs.readFileSync(path.join(output, file))) }));
+}
+
 export function persisted(output, files, redactor) {
   for (const file of relativeFiles(output)) {
     if (file.startsWith("repositories/") && file.includes("/.git/")) continue;
@@ -81,7 +87,7 @@ export function persisted(output, files, redactor) {
   }
   const leaks = scanTree(output, redactor);
   if (leaks.length) throw new Error(`secret scan failed: ${JSON.stringify(leaks)}`);
-  writeJson(path.join(output, "evidence.json"), { files: relativeFiles(output).filter(file => file !== "evidence.json" && !file.includes("/.git/")).map(file => ({ file, sha256: sha256(fs.readFileSync(path.join(output, file))) })), payloads: files });
+  writeJson(path.join(output, "evidence.json"), { files: evidenceInventory(output), payloads: files });
 }
 
 export async function runOne({ trial, condition, output, snapshots, authFile, redactor, protocol }) {

@@ -4,10 +4,10 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
-import { cases, definition as legacy, eventEvidence, payloadIdentity, persisted, root, runOne, schedule, snapshot } from "./run.mjs";
+import { cases, definition as legacy, eventEvidence, evidenceInventory, payloadIdentity, persisted, root, runOne, schedule, snapshot } from "./run.mjs";
 import { createRedactor } from "../discovery/runner/redact.mjs";
 import { parseArgs, parseJsonLines, readJson, relativeFiles, sha256, summarizeUserInputEvents, writeJson } from "../discovery/runner/lib.mjs";
-import { prepareFixture, recoveryBlocker } from "../thinloop/runner/fixture.mjs";
+import { prepareFixture, recoveryBlocker, snapshotFiles } from "../thinloop/runner/fixture.mjs";
 import { SCORING_VERSION, scoreObservation } from "../thinloop/runner/scoring.mjs";
 
 const definition = {
@@ -108,7 +108,7 @@ export function replay(dir, frozen, snapshots, index, review) {
   const seal = readJson(path.join(dir, "evidence.json"));
   const identity = frozen.identities[slot.condition];
   equal(seal.payloads, { index, manifest: sha256(JSON.stringify(frozen)) }, "frozen trial");
-  for (const { file, sha256: hash } of seal.files) equal(sha256(fs.readFileSync(path.join(dir, file))), hash, file);
+  equal(seal.files, evidenceInventory(dir), "evidence inventory");
   equal(relativeFiles(path.join(dir, "results")), [`${slot.pair}-${slot.condition}.json`], "result records");
   const result = readJson(path.join(dir, "results", `${slot.pair}-${slot.condition}.json`));
   const { id, condition, pair, repeat, caseId, order, payloadSha256, scored, durationMs } = result;
@@ -126,6 +126,14 @@ export function replay(dir, frozen, snapshots, index, review) {
   equal(scoreObservation(observation, cases[testIndex]), scored, "replayed score");
   const row = { ...slot, id, verdict: scored.verdict, durationMs, blocker: scored.blocker };
   if (scored.verdict === "BLOCKED") return row;
+  const required = ["installed-payload.json", "turn-1-last.txt", "turn-1.jsonl", "turn-1.stderr.txt",
+    "diff/turn-1-evidence.json", "diff/turn-1.patch", "diff/turn-1-status.txt"];
+  const recorded = relativeFiles(trace);
+  for (const file of required) if (!recorded.includes(file)) throw new Error(`missing required trace: ${file}`);
+  const captured = readJson(path.join(trace, "diff/turn-1-evidence.json"));
+  equal([captured.statusCode, captured.diffCode], [0, 0], "repository capture");
+  equal(fs.readFileSync(path.join(trace, "turn-1-last.txt"), "utf8").trim(), observation.subject.lastMessage, "final message");
+  equal(snapshotFiles(path.join(dir, "repositories", id)), observation.final.files, "final repository");
   const { events, invalid } = parseJsonLines(fs.readFileSync(path.join(trace, "turn-1.jsonl"), "utf8"));
   const files = Object.fromEntries(Object.entries(snapshots[condition]).filter(([file]) => file.startsWith("skills/scd-quickdev/")));
   const evidence = eventEvidence(events, files);
@@ -140,6 +148,7 @@ export function archiveSlots(output) {
   const expected = slots.slice(0, archives.length).map((_, i) => String(i).padStart(2, "0"));
   equal(archives, expected, "archive slots");
   equal(relativeFiles(path.join(output, "attempts")), expected, "attempt records");
+  for (const [index, name] of archives.entries()) equal(readJson(path.join(output, "attempts", name)), slots[index], "reserved slot");
   return archives;
 }
 
@@ -181,7 +190,6 @@ export async function phase2({ candidateRef, dry = true, output, pairs, report =
       await runOne({ trial: frozen.schedule[slot.pair], condition: slot.condition, output: dir, snapshots, authFile, redactor, protocol });
       persisted(dir, { index, manifest: sha256(JSON.stringify(frozen)) }, redactor);
     }
-    equal(readJson(path.join(output, "attempts", path.basename(dir))), slot, "reserved slot");
     const row = replay(dir, frozen, snapshots, index, review);
     rows.push(row);
     if (row.verdict !== "PASS" || (!report && rows.length === pairs * 2)) break;

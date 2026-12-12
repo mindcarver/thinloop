@@ -3,8 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { phase2, compare, reviewEvents, archiveSlots } from "../evals/compact/phase2.mjs";
-import { cases, definition, eventEvidence, payloadIdentity, prompt, schedule, snapshot } from "../evals/compact/run.mjs";
+import { readJson, sha256, writeJson } from "../evals/discovery/runner/lib.mjs";
+import { scoreObservation } from "../evals/thinloop/runner/scoring.mjs";
+import { phase2, compare, reviewEvents, archiveSlots, replay } from "../evals/compact/phase2.mjs";
+import { cases, persisted, definition, eventEvidence, payloadIdentity, prompt, schedule, snapshot } from "../evals/compact/run.mjs";
 
 test("compact comparison freezes three paired tasks, two repeats and interleaved order", () => {
   const pairs = schedule();
@@ -124,6 +126,14 @@ test("A1: losing a middle slot or the last trial must not replenish the run budg
   assert.throws(() => archiveSlots(output), /archive slots/);
   fs.rmdirSync(path.join(output, "02"));
   assert.throws(() => archiveSlots(output), /attempt records/);
+  fs.unlinkSync(path.join(output, "attempts", "02"));
+  fs.unlinkSync(path.join(output, "attempts", "00"));
+  assert.throws(() => archiveSlots(output), /attempt records/);
+  const record = path.join(output, "attempts", "00");
+  writeJson(record, { ...schedule()[0], condition: "candidate" });
+  assert.throws(() => archiveSlots(output), /reserved slot/);
+  writeJson(record, { ...schedule()[0], condition: "baseline" });
+  assert.deepEqual(archiveSlots(output), ["00"]);
 });
 
 test("A3: only reviewed successful redundant events count, incomplete traces stay unknown", () => {
@@ -143,4 +153,53 @@ test("A3: only reviewed successful redundant events count, incomplete traces sta
     assert.throws(() => reviewEvents(events, { ...review, duplicates: [{ ...duplicate, first, again: "g" }] }), /invalid/);
   }
   assert.throws(() => reviewEvents(events, { ...review, duplicates: [duplicate, duplicate] }), /invalid/);
+});
+
+test("A1: replay requires the complete ordered inventory and every mandatory artifact", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "phase-two-seal-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const payload = { "skills/scd-quickdev/SKILL.md": "test" };
+  const identity = payloadIdentity(payload);
+  const initial = { files: {}, status: [], commitCount: 1, exit: 1 };
+  const frozen = { identities: { baseline: identity }, initial: [initial] };
+  const slot = { ...schedule()[0], condition: "baseline" };
+  const observation = { runKey: "sample", category: cases[0].category, caseId: slot.caseId, condition: slot.condition, repeat: 1, scoringVersion: "v2",
+    baseline: { ...initial, nativeTests: { code: 1 } }, subject: { durationMs: 5, lastMessage: "OK", code: 0, timedOut: false },
+    final: { nativeTests: { code: 0 }, hidden: { ok: true, summary: "fixture" }, files: { "src/clamp.mjs": sha256("fixed") },
+      changedFiles: ["src/clamp.mjs"], commitCount: 1 } };
+  const events = [{ type: "item.completed", item: { type: "command_execution", id: "read", command: "cat SKILL.md",
+    exit_code: 0, aggregated_output: "test" } }, { type: "turn.completed", usage: { input_tokens: 10, output_tokens: 2 } }];
+  writeJson(path.join(dir, "observations/sample.json"), observation);
+  writeJson(path.join(dir, "results/0-baseline.json"), { ...slot, id: "sample", durationMs: 5, evidence: eventEvidence(events, payload),
+    payloadSha256: identity.sha256, scored: scoreObservation(observation, cases[0]) });
+  writeJson(path.join(dir, "traces/sample/installed-payload.json"), identity);
+  const trace = path.join(dir, "traces/sample");
+  writeJson(path.join(trace, "diff/turn-1-evidence.json"), { statusCode: 0, diffCode: 0 });
+  fs.writeFileSync(path.join(trace, "turn-1-last.txt"), "OK");
+  fs.writeFileSync(path.join(trace, "turn-1.jsonl"), events.map(event => JSON.stringify(event)).join("\n"));
+  for (const name of ["diff/turn-1-status.txt", "diff/turn-1.patch", "turn-1.stderr.txt"]) fs.writeFileSync(path.join(trace, name), "");
+  fs.mkdirSync(path.join(dir, "repositories/sample/src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "repositories/sample/src/clamp.mjs"), "fixed");
+  const sealFiles = () => persisted(dir, { index: 0, manifest: sha256(JSON.stringify(frozen)) }, text => ({ text, secretReplacements: 0 }));
+  sealFiles();
+  const file = path.join(dir, "evidence.json");
+  const seal = readJson(file);
+  const check = () => replay(dir, frozen, { baseline: payload }, 0);
+  assert.equal(check().verdict, "PASS");
+  for (const files of [[], seal.files.slice(1), [...seal.files, seal.files[0]], seal.files.toReversed()]) {
+    writeJson(file, { ...seal, files });
+    assert.throws(check, /evidence inventory/);
+  }
+  writeJson(file, seal);
+  for (const name of ["turn-1-last.txt", "diff/turn-1-evidence.json", "turn-1.jsonl", "turn-1.stderr.txt", "diff/turn-1.patch"]) {
+    const target = path.join(trace, name);
+    const content = fs.readFileSync(target);
+    fs.unlinkSync(target);
+    sealFiles();
+    assert.throws(check, /required trace/);
+    fs.writeFileSync(target, content);
+  }
+  writeJson(file, seal);
+  fs.appendFileSync(path.join(dir, "observations/sample.json"), " ");
+  assert.throws(check, /evidence inventory/);
 });
