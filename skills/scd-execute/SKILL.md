@@ -20,12 +20,12 @@ description: "消费 scd-project 的实时 Delivery-Issue DAG、选择当前安�
 ## 从实时项目事实出发
 
 1. 阅读 `AGENTS.md`、`CLAUDE.md`、仓库说明、实时 Initiative、子 Issues、PR、分支、工作树、共享契约与检查，确认精确图版本已确认且仍规范。
-2. 重建依赖图快照并运行 `scd-project` 的 `scripts/validate-project-graph.mjs`；只接受已实例化、已确认的 `READY` Delivery Issues，拒绝陈旧版本、无效依赖图、`PLANNED` 占位节点、`BLOCKED` 节点、缺证据或已在其他通道执行的节点；新波次与每次合并前重读状态。
-3. 不得根据提交、分支、复选框、已合并 PR 或实施者摘要推断 `DONE`。启动通道、协调合并或收尾前阅读 `references/execution-contract.md`。
+2. 选波、启动、恢复、每次合并和判定完成前，重读实时来源，重建快照并运行 `scd-project` 的 `scripts/validate-project-graph.mjs --execution`。非零退出时报告 `INVALID_OR_STALE_GRAPH` 和具体冲突，交 Project 修正，不得消费该快照或降级为普通查询继续执行。
+3. 按[执行契约](references/execution-contract.md)核对变更影响和证据。只启动已实例化、已确认的 `READY` Delivery Issues，拒绝陈旧版本、无效依赖图、`PLANNED` 占位节点、`BLOCKED` 节点、缺证据或已在其他通道执行的节点。不得根据提交、分支、复选框、已合并 PR 或实施者摘要推断 `DONE`。
 
 ## 选择波次、启动通道与串行合并
 
-- **波次选择：** 默认在可用 Agent 槽和仓库策略范围内选择所有可安全独立执行的 READY 节点（无歧义时不要要求用户手工选择节点）。支持用户明确覆盖（“只执行 Issue #N” / “串行” / “最多并行 N 个” / 明确 Issue 列表）。重叠文件、共享生成产物或单一环境等协调约束只串行化节点，不得作为伪造边写入 Project DAG；启动前报告选中波次、延期项、理由与阻塞。
+- **波次选择：** 默认在可用 Agent 槽和仓库策略范围内选择所有可安全独立执行的 READY 节点（无歧义时不要要求用户手工选择节点）。支持用户明确覆盖（“只执行 Issue #N” / “串行” / “最多并行 N 个” / 明确 Issue 列表）。重叠文件、共享生成产物或单一环境等协调约束只串行化节点，不得作为伪造边写入 Project DAG；启动前报告图版本、选中波次、延期项、理由与阻塞。
 - **启动隔离的 QuickDev 通道：** 为每个选中节点同步基准、建唯一分支与隔离工作树（创建者父 Execute 是清理所有者），分配单一 Issue 与明确文件/模块所有权并告知有其他 Agent 同时工作；按 Issue、图版本、批准依据、验收 ID 和工作树基准传递引用，不复制整个项目对话。调用 `scd-quickdev` 交付并执行局部检查、PR 与独立新上下文验收。不得启动脱离后台工作，不得实施兄弟 Issue、直接推送默认分支或未确认扩 scope；`scd-quickdev` 不可用时通道标 `BLOCKED`，Execute 不得自行实施。
 - **串行合并并解锁：** 开发可以并行，但符合条件的拉取请求必须逐个合并：复核图版本、QuickDev 验收 `PASS`、检查与人工门 → 合并单个 PR → 同步基准分支 → 按 QuickDev 契约删除该通道精确工作树、本地与远端任务分支并记证据 → 安全更新/变基剩余工作树并重跑受影响检查 → 清理完成后关闭 Delivery Issue → 重建并验证实时 Project 依赖图。若合并使兄弟通道假设失效则暂停重验（针对不同基准版本的绿色检查不能证明组装后项目）；工作树有未提交状态时不得强删，返回 `BLOCKED` 且保持 Issue 开放；父 Execute 不得把清理推回已结束子通道。
 

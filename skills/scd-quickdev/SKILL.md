@@ -17,7 +17,7 @@ description: "编码 Agent 被要求修改仓库时，单项仓库变更从中�
 
 - **清晰交付：** 结果、边界和可观察验收清晰，确认方案和计划后建单或确认已有单。
 - **单点澄清：** 只剩一个影响结果的歧义就问该问题。
-- **项目规划：** 多交付使用 `scd-project`。仅接受一个明确选中、已确认的 `READY` Delivery Issue（用户选择或当前图已确认 `scd-execute` 波次），以 GitHub Delivery Issue 作为交付边界和验收事实来源，拒绝 Initiative、PLANNED 占位节点、BLOCKED 节点和兄弟任务。
+- **项目规划：** 多交付使用 `scd-project`。仅接受一个明确选中、已确认的 `READY` Delivery Issue（用户选择或当前图已确认 `scd-execute` 波次），以 GitHub Delivery Issue 作为交付边界和验收事实来源，拒绝 Initiative、PLANNED 占位节点、BLOCKED 节点和兄弟任务。直接选中的项目节点也须按[执行契约](../scd-execute/references/execution-contract.md#核对变更影响和证据)通过 `--execution` 和实时证据核对。
 - **需求发现：** 新产品或多个依赖决策未定使用 `scd-discovery`。实施期间不得生成或重新定义 PRD，清晰的孤立变更和缺陷使用任务计划及Issue。
 
 PRD、Project、UX 或 Architecture 交接核对就绪与三类权威：UX 契约负责行为、状态与响应式规则，视觉 ID 负责布局、层级、密度与外观，共享机器契约负责数据、操作、权限和错误语义。

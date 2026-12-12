@@ -139,10 +139,19 @@ function validateAcyclic(nodes, nodesById) {
   }
 }
 
-function validateCompletionDependencies(nodes, nodesById) {
+function validateCompletion(nodes, nodesById, execution) {
+  const conflicts = [];
   for (const [index, node] of nodes.entries()) {
     if (node.delivery !== "done") {
       continue;
+    }
+    if (execution) {
+      const reasons = [];
+      if (node.humanGate === "waiting") reasons.push("humanGate=waiting");
+      if (node.blockers.length) reasons.push("non-empty blockers");
+      if (reasons.length) {
+        conflicts.push(`${node.id} is done but has ${reasons.join(" and ")}`);
+      }
     }
     for (const dependencyId of [...node.dependsOn].sort()) {
       if (nodesById.get(dependencyId).delivery !== "done") {
@@ -152,6 +161,7 @@ function validateCompletionDependencies(nodes, nodesById) {
       }
     }
   }
+  if (conflicts.length) fail(conflicts.sort().join("; "));
 }
 
 function deriveNode(node, nodesById) {
@@ -193,7 +203,7 @@ function deriveNode(node, nodesById) {
   };
 }
 
-export function validateProjectGraph(snapshot) {
+export function validateProjectGraph(snapshot, { execution = false } = {}) {
   if (!isObject(snapshot)) {
     fail("snapshot must be an object");
   }
@@ -217,7 +227,7 @@ export function validateProjectGraph(snapshot) {
 
   validateDependencies(snapshot.nodes, nodesById);
   validateAcyclic(snapshot.nodes, nodesById);
-  validateCompletionDependencies(snapshot.nodes, nodesById);
+  validateCompletion(snapshot.nodes, nodesById, execution);
 
   const nodes = snapshot.nodes
     .map((node) => deriveNode(node, nodesById))
@@ -233,7 +243,7 @@ export function validateProjectGraph(snapshot) {
   };
 }
 
-export function parseProjectGraph(source) {
+export function parseProjectGraph(source, options) {
   if (typeof source !== "string") {
     fail("input must be a JSON string");
   }
@@ -243,12 +253,18 @@ export function parseProjectGraph(source) {
   } catch {
     fail("input is not valid JSON");
   }
-  return validateProjectGraph(snapshot);
+  return validateProjectGraph(snapshot, options);
 }
 
 function parseArgs(argv) {
+  const execution = argv.includes("--execution");
+  if (argv[0] === "--execution") {
+    argv = argv.slice(1);
+  } else if (argv.at(-1) === "--execution") {
+    argv = argv.slice(0, -1);
+  }
   if (argv.length === 0) {
-    return {};
+    return { execution };
   }
   if (
     argv.length === 2 &&
@@ -256,7 +272,7 @@ function parseArgs(argv) {
     argv[1] &&
     !argv[1].startsWith("--")
   ) {
-    return { file: argv[1] };
+    return { file: argv[1], execution };
   }
   if (argv[0] === "--file") {
     fail("--file requires exactly one path");
@@ -276,14 +292,16 @@ function readInput(options) {
   }
 }
 
-const isMain =
+const isMain = import.meta.main ?? (
   process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  fs.existsSync(process.argv[1]) &&
+  fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))
+);
 
 if (isMain) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    const result = parseProjectGraph(readInput(options));
+    const result = parseProjectGraph(readInput(options), options);
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } catch (error) {
     process.stderr.write(`scd-project: ${error.message}\n`);
