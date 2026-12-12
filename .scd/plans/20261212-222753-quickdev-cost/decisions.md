@@ -1,8 +1,8 @@
 ---
-status: approved
-version: 1
+status: draft
+version: 2
 created_at: 2026-12-12T22:27:53+08:00
-updated_at: 2026-12-12T22:29:57+08:00
+updated_at: 2026-12-12T22:41:51+08:00
 recorded_timezone: Asia/Shanghai
 ---
 
@@ -17,3 +17,7 @@ recorded_timezone: Asia/Shanghai
 
 - COST-D02 · 批准方案及建单，occurred_at 为 null，recorded_at 为 2026-12-12T22:29:57+08:00。
 - COST-D03 · 授权本单实施、独验与普通交付，另批新旧两版各两段共四次任务，使用现有额度，不额外付费。occurred_at 为 null，recorded_at 为 2026-12-12T22:29:57+08:00。
+
+## COST-D04 · v2 修订提案
+- 记录于 2026-12-12T22:41:51+08:00。v1 范围内四次已用完。首轮候选 a758a8d0734ad1ff2cc337a357675f5c10702fe7 在 K4 新增编号转义交叉检查失败。保留原批准历史和全部原始失败，暂停合并。
+- 四份文件 v2 只调整同质量反例、保留约束规则及补充实测预算。拟复用首轮基准，新增两次新候选实测，待明确批准与开工。未修改评测输入或结果。
