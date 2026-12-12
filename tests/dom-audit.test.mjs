@@ -669,6 +669,43 @@ test("BROWSER_AUDIT_SNIPPET has valid syntax and runs end-to-end against a mock 
   draft.value = "";
   s.selectedOptions = [{ text: "" }];
   assert.deepEqual(missingNames(), ["button#byChoice", "button#byDraft", "button#nested", ...unnamed]);
+
+  // An explicitly named descendant can label a control even when its only text is decorative.
+  const user = createMockEl({ tagName: "input", id: "user" });
+  const country = namedBy("country", "flag", "select");
+  const add = createMockEl({ tagName: "button", id: "add" });
+  const hint = createMockEl({ tagName: "textarea", text: "Old", attrs: { placeholder: "Hint" } });
+  const loop = namedBy("loop", "loop", "span");
+  function iconNames(attrs, tagName = "span") {
+    const symbol = (name) => {
+      const element = createMockEl({ tagName, attrs: attrs(name) });
+      element.childNodes = [icon];
+      return element;
+    };
+    const flag = symbol("Country");
+    user.labels = [{ ...createMockEl({ tagName: "label" }), childNodes: [symbol("User")] }];
+    add.childNodes = [symbol("Add")];
+    const list = [user, country, add, namedBy("byHint", "hint"), namedBy("byLoop", "loop")];
+    const result = vm.runInNewContext(BROWSER_AUDIT_SNIPPET, {
+      document: {
+        getElementById: (id) => ({ flag, hint, loop, ref, add })[id],
+        querySelectorAll: (selector) => selector.includes("button") ? list : [],
+      },
+      window: mockWindow,
+    });
+    return Array.from(result.issues, (issue) => issue.selector);
+  }
+  const allMissing = ["input#user", "select#country", "button#add", "button#byLoop"];
+  assert.deepEqual(iconNames((name) => ({ role: "img", "aria-label": name })), ["button#byLoop"]);
+  assert.deepEqual(iconNames(() => ({ role: "img" })), allMissing);
+  assert.deepEqual(iconNames(() => ({ role: "img", "aria-label": " " })), allMissing);
+  assert.deepEqual(iconNames((name) => ({ "aria-label": name })), ["button#byLoop"]);
+  assert.deepEqual(iconNames((name) => ({ "aria-label": name }), "svg"), ["button#byLoop"]);
+  assert.deepEqual(iconNames(() => ({ role: "img", "aria-labelledby": "ref" })), ["select#country", "button#byLoop"]);
+  assert.deepEqual(iconNames(() => ({ role: "img", "aria-labelledby": "add" })), allMissing);
+  assert.deepEqual(iconNames((name) => ({ "aria-hidden": "true", "aria-label": name })), [
+    "input#user", "button#add", "button#byLoop",
+  ]);
 });
 
 test("CLI supports --print-snippet and --snapshot stdin evaluation", () => {

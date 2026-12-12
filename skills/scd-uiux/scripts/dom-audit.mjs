@@ -573,21 +573,26 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
       .join(" ");
   }
 
-  function resolveFormLabel(el, doc) {
+  function resolveFormLabel(el, doc, context = {}) {
+    const labelText = (label) => collectNameContent(label, context);
     if (el.labels && el.labels.length > 0) {
-      return Array.from(el.labels, (label) => collectNameContent(label)).filter(Boolean).join(" ");
+      return Array.from(el.labels, labelText).filter(Boolean).join(" ");
     }
     if (el.id && doc.querySelector) {
       const escaped = el.id.replace(/["\\\\]/g, "\\\\$&");
       const matched = doc.querySelector(\`label[for="\${escaped}"]\`);
-      if (matched) return collectNameContent(matched);
+      if (matched) return labelText(matched);
     }
     const parentLabel = el.closest ? el.closest("label") : null;
-    return parentLabel ? collectNameContent(parentLabel) : "";
+    return parentLabel ? labelText(parentLabel) : "";
   }
 
   function isAriaHidden(el) {
     return el.getAttribute("aria-hidden")?.toLowerCase() === "true";
+  }
+
+  function svgTitle(el) {
+    return el.tagName.toLowerCase() === "svg" ? el.querySelector?.(":scope > title")?.textContent.trim() : "";
   }
 
   function collectNameContent(el, context = {}) {
@@ -604,11 +609,22 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
         return Array.from(el.selectedOptions, (option) => option.text).join(" ").trim();
       }
       if (el.tagName === "TEXTAREA" || ["text", "search", "email", "url", "tel", "number"].includes(el.type)) {
-        return el.value.trim() || el.getAttribute("aria-label")?.trim() || resolveFormLabel(el, document) || el.title;
+        return el.value.trim() || el.getAttribute("aria-label")?.trim() ||
+          resolveFormLabel(el, document, { inReference: true }) || el.title?.trim() ||
+          el.getAttribute("placeholder")?.trim() || el.getAttribute("aria-placeholder")?.trim() || "";
       }
       return "";
     }
-    if (el.tagName === "IMG") return visible ? (el.getAttribute("alt") || "").trim() : "";
+    // 图标和普通后代都可能显式命名；引用中不再跟随另一条 IDREF（含回环）。
+    if (visible && el !== ownContent) {
+      const linked = !referenceFor && !context.inReference && resolveAriaLabelledBy(el, document);
+      const explicit = linked || el.getAttribute("aria-label")?.trim();
+      if (explicit) return explicit;
+      if (el.tagName === "IMG") return el.getAttribute("alt")?.trim() || el.title || "";
+      if (el.getAttribute("role") === "img" && !referenceFor) {
+        return svgTitle(el) || el.getAttribute("title")?.trim() || "";
+      }
+    }
     const parts = [];
     for (const child of el.childNodes) {
       if (visible && child.nodeType === 3) parts.push(child.nodeValue);
@@ -671,7 +687,7 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
         type: (el.getAttribute && el.getAttribute("type")) || "",
         width: Math.round(rect.width * 100) / 100,
         height: Math.round(rect.height * 100) / 100,
-        nameFromContent: collectNameContent(el, { ownContent: true }),
+        nameFromContent: collectNameContent(el, { ownContent: el }),
         alt: (el.getAttribute && el.getAttribute("alt")) || "",
         ariaLabel: (el.getAttribute && el.getAttribute("aria-label")) || "",
         ariaLabelledByText: resolveAriaLabelledBy(el, doc),
