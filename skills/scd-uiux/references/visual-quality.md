@@ -39,7 +39,7 @@ UIUX 设计、QuickDev 的真实页面差异及 `scd-ui-polish` 共用本参考�
 
 八维证据齐备后，再做一次整体判断，两个视角各出一句结论并写入轮次记录（**规范审先用脚本测客观硬底线，工作室主审再以多模态看图做设计判断**）：
 
-- **规范审**：先在真实渲染页面执行零依赖 DOM 量化探测脚本 `skills/scd-uiux/scripts/dom-audit.mjs`（通过 `node <skill-root>/scripts/dom-audit.mjs --print-snippet` 获取浏览器自包含片段并在 `page.evaluate(...)` 或浏览器控制台运行，或对结构化快照调用 `auditSnapshot()`），客观检测 7 类硬底线缺陷：`horizontal_overflow`（水平溢出）、`small_body_text`（`<12px` 文本）、`small_touch_target`（`<44px` 触控区）、`heading_hierarchy`（多 `h1` 或跳级）、`missing_accessible_name`（缺 `alt` 或无文本交互控件缺可访问名）、`broken_image`（断链图）与 `low_contrast`（WCAG 对比度不足）；同时核对键盘顺序、焦点与状态完备（无障碍底线见[Web 平台设计原则](platform-principles.md)）。脚本命中未解决告警或存在证据缺口时，按对应维度 `FAIL` 处理。
+- **规范审**：先在真实渲染页面执行零依赖 DOM 量化探测脚本 `skills/scd-uiux/scripts/dom-audit.mjs`（通过 `node <skill-root>/scripts/dom-audit.mjs --print-snippet` 获取浏览器自包含片段并在 `page.evaluate(...)` 或浏览器控制台运行，或对结构化快照调用 `auditSnapshot()`），客观检测 7 类硬底线缺陷：`horizontal_overflow`（水平溢出）、`small_body_text`（`<12px` 文本）、`small_touch_target`（`<44px` 触控区）、`heading_hierarchy`（多 `h1` 或跳级）、`missing_accessible_name`（信息性图片或控件缺可访问名；选项和 `aria-hidden="true"` 装饰后代不算名称，图片输入可用 `alt`；可见文本仍检查对比度。脚本不实现完整 AccName，疑义对照浏览器无障碍树）、`broken_image`（断链图）与 `low_contrast`（WCAG 对比度不足）；同时核对键盘顺序、焦点与状态完备（无障碍底线见[Web 平台设计原则](platform-principles.md)）。脚本命中未解决告警或存在证据缺口时，按对应维度 `FAIL` 处理。
 - **工作室主审**：结合真实渲染截图与交互观察做多模态主观主审——这个界面有没有一个观点？哪个要素在领导？是否贴合所选产品形态轨道，还是像模板产物？（对照[设计品味](design-taste.md)对应轨道黑名单与辨识度维度。）
 
 主审意见不强制修改，但必须记录"接受/拒绝+理由"；只报八维不报双视角、或跳过规范审 DOM 量化探测与截图复核的自审不完整。

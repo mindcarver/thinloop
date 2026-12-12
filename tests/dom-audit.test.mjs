@@ -354,6 +354,29 @@ test("auditSnapshot detects rule 5: missing_accessible_name for informative imag
   );
 });
 
+test("auditSnapshot distinguishes control names from visible text and field values", () => {
+  const result = auditSnapshot({
+    interactiveElements: [
+      { tag: "select", text: "Beijing", value: "Beijing" },
+      { tag: "textarea", text: "Draft" },
+      { tag: "input", selector: "#field", type: "text", text: "Draft", alt: "Not a label" },
+      { tag: "button", selector: "#icon", text: "+", nameFromContent: "" },
+      { tag: "button", selector: "#mixed", text: "+ Save", nameFromContent: "Save" },
+      { tag: "input", type: "image", alt: "Submit" },
+      { tag: "input", type: "image", selector: "#blank", alt: "  ", value: "Submit" },
+      { tag: "select", labelText: "City" },
+      { tag: "textarea", ariaLabelledByText: "Description" },
+      { tag: "summary", text: "Details" },
+      { tag: "div", role: "tab", text: "Overview" },
+      { tag: "button", role: "menuitemcheckbox", text: "Choice" },
+    ],
+  });
+  assert.deepEqual(result.issues.map((i) => i.selector), [
+    "select", "textarea", "#field", "#icon", "#blank",
+  ]);
+  assert.equal(result.counts.missing_accessible_name, 5);
+});
+
 test("auditSnapshot detects rule 6: broken_image (complete && naturalWidth === 0)", () => {
   const snap = makeCleanSnapshot();
   snap.images.push(
@@ -535,6 +558,59 @@ test("BROWSER_AUDIT_SNIPPET has valid syntax and runs end-to-end against a mock 
   for (const rule of AUDIT_RULES) {
     assert.ok(audited.counts[rule] >= 1, `expected browser snippet to detect ${rule}`);
   }
+
+  // The same visible '+' must still be checked for contrast, not used as a name.
+  const icon = createMockEl({
+    tagName: "span", id: "plus", attrs: { "aria-hidden": "true" }, text: "+",
+    style: { color: "#aaa" },
+  });
+  const iconButton = createMockEl({ tagName: "button", id: "icon", text: "+" });
+  iconButton.childNodes = [icon];
+  const mixed = createMockEl({ tagName: "button", id: "mixed", text: "Save" });
+  mixed.childNodes.unshift(icon);
+  const labelled = createMockEl({ tagName: "select", id: "labelled", text: "Beijing" });
+  labelled.labels = [createMockEl({ tagName: "label", text: "Destination" })];
+  const wrapped = createMockEl({ tagName: "select", id: "wrapped", text: "Beijing" });
+  const emptyLabel = createMockEl({ tagName: "label", text: "Beijing" });
+  emptyLabel.childNodes = [wrapped];
+  wrapped.labels = [emptyLabel];
+  const upper = createMockEl({ tagName: "button", id: "upper", text: "+" });
+  upper.childNodes = [createMockEl({ tagName: "span", attrs: { "aria-hidden": "TRUE" }, text: "+" })];
+  const ref = createMockEl({ tagName: "span", text: "Confirm", style: { display: "none" } });
+  ref.childNodes = [createMockEl({ tagName: "span", text: "Confirm", style: { display: "none" } })];
+  const controls = [
+    upper,
+    createMockEl({ tagName: "button", id: "referenced", attrs: { "aria-labelledby": "ref" } }),
+    createMockEl({ tagName: "select", id: "options", text: "Beijing" }),
+    wrapped,
+    iconButton, mixed, labelled,
+    createMockEl({ tagName: "input", attrs: { type: "image", alt: "Submit" } }),
+    createMockEl({ tagName: "select", attrs: { "aria-label": "City" } }),
+    createMockEl({ tagName: "button", attrs: { "aria-label": "Add" } }),
+    createMockEl({ tagName: "input", id: "field", value: "Draft" }),
+    createMockEl({ tagName: "textarea", id: "memo", text: "Draft" }),
+    createMockEl({ tagName: "input", attrs: { "aria-labelledby": "title" } }),
+  ];
+  const names = vm.runInNewContext(BROWSER_AUDIT_SNIPPET, {
+    document: {
+      getElementById: (id) => ({ title: h1El, ref })[id],
+      querySelectorAll: (s) => {
+        if (s === "*") return [...controls, icon];
+        return s.includes("button") ? controls : [];
+      },
+    },
+    window: mockWindow,
+  });
+  assert.deepEqual(Array.from(names.issues, (i) => [i.rule, i.selector]), [
+    ["low_contrast", "span#plus"],
+    ["missing_accessible_name", "button#upper"],
+    ["missing_accessible_name", "select#options"],
+    ["missing_accessible_name", "select#wrapped"],
+    ["missing_accessible_name", "button#icon"],
+    ["missing_accessible_name", "input#field"],
+    ["missing_accessible_name", "textarea#memo"],
+  ]);
+  assert.equal(names.issues[0].actual.textPreview, "+");
 });
 
 test("CLI supports --print-snippet and --snapshot stdin evaluation", () => {

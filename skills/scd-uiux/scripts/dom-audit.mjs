@@ -182,6 +182,12 @@ function isBoldWeight(weight) {
   return false;
 }
 
+const INTERACTIVE_ROLES = ["button", "link", "checkbox", "radio", "switch", "tab", "menuitem"];
+
+function isValueControl(tag) {
+  return ["input", "select", "textarea"].includes(tag.toLowerCase());
+}
+
 /**
  * 对结构化 DOM 快照执行确定性硬底线审计，检测 7 类客观缺陷。
  */
@@ -319,11 +325,17 @@ export function auditSnapshot(snapshot, options = {}) {
       (inputType === "submit" || inputType === "button" || inputType === "reset")
         ? el.value
         : "";
+    const role = String(el.role || "").trim().toLowerCase();
+    const allowsContent = role
+      ? INTERACTIVE_ROLES.includes(role) || ["menuitemcheckbox", "menuitemradio", "option", "treeitem"].includes(role)
+      : ["button", "a", "summary"].includes(tag);
     const nameCandidates = [
       el.ariaLabelledByText,
       el.ariaLabel,
       el.labelText,
-      el.text,
+      // 仅旧快照的内容命名控件可回退到 text；过滤后的空串不能回退。
+      allowsContent && !isValueControl(tag) ? (el.nameFromContent ?? el.text) : "",
+      tag === "input" && inputType === "image" ? el.alt : "",
       valueAsName,
       el.title,
     ];
@@ -337,7 +349,7 @@ export function auditSnapshot(snapshot, options = {}) {
         dimension: "micro_interaction",
         severity: "error",
         selector,
-        message: `交互控件缺少可访问名称（无可见文本、aria-label、aria-labelledby 或关联 label）`,
+        message: `交互控件缺少可访问名称（请检查 aria-label、aria-labelledby、关联 label 或适用的内容与 alt）`,
         actual: { tag: tag || null, role: el.role || null },
         expected: { accessibleNameRequired: true },
       });
@@ -472,6 +484,8 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
   ${stripExport(contrastRatio)}
   ${stripExport(parsePx)}
   ${stripExport(isBoldWeight)}
+  const INTERACTIVE_ROLES = ${JSON.stringify(INTERACTIVE_ROLES)};
+  ${stripExport(isValueControl)}
   ${stripExport(auditSnapshot)}
 
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD", "META", "LINK", "TITLE"]);
@@ -486,12 +500,15 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
     return sel;
   }
 
+  function isHiddenStyle(style) {
+    return !style || style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse";
+  }
+
   function isStyleVisible(el, win) {
     let current = el;
     while (current && current.nodeType === 1) {
       const style = win.getComputedStyle(current);
-      if (!style) return false;
-      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+      if (isHiddenStyle(style)) return false;
       const opacity = Number.parseFloat(style.opacity);
       if (Number.isFinite(opacity) && opacity <= 0) return false;
       current = current.parentElement;
@@ -536,7 +553,10 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
       .split(/\\s+/)
       .map((id) => {
         const ref = doc.getElementById(id);
-        return ref && ref.textContent ? ref.textContent.trim() : "";
+        if (!ref) return "";
+        // aria-labelledby 直接引用的隐藏标签仍可贡献文本。
+        if (isAriaHidden(ref) || !isStyleVisible(ref, window)) return (ref.textContent || "").trim();
+        return collectNameContent(ref);
       })
       .filter(Boolean)
       .join(" ");
@@ -544,32 +564,33 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
 
   function resolveFormLabel(el, doc) {
     if (el.labels && el.labels.length > 0) {
-      const joined = Array.from(el.labels)
-        .map((label) => (label.textContent || "").trim())
-        .filter(Boolean)
-        .join(" ");
-      if (joined) return joined;
+      return Array.from(el.labels).map(collectNameContent).filter(Boolean).join(" ");
     }
     if (el.id && doc.querySelector) {
       const escaped = el.id.replace(/["\\\\]/g, "\\\\$&");
       const matched = doc.querySelector(\`label[for="\${escaped}"]\`);
-      if (matched && matched.textContent && matched.textContent.trim()) {
-        return matched.textContent.trim();
-      }
+      if (matched) return collectNameContent(matched);
     }
     const parentLabel = el.closest ? el.closest("label") : null;
-    return parentLabel && parentLabel.textContent ? parentLabel.textContent.trim() : "";
+    return parentLabel ? collectNameContent(parentLabel) : "";
   }
 
-  function collectAccessibleText(el) {
-    const ownText = (el.innerText ?? el.textContent ?? "").trim();
-    if (ownText) return ownText;
-    if (el.querySelectorAll) {
-      const imgs = Array.from(el.querySelectorAll("img[alt]"));
-      const alts = imgs.map((img) => (img.getAttribute("alt") || "").trim()).filter(Boolean);
-      if (alts.length) return alts.join(" ");
+  function isAriaHidden(el) {
+    return el.getAttribute("aria-hidden")?.toLowerCase() === "true";
+  }
+
+  // 名称不包含控件的值或隐藏装饰；对比度仍独立采集可见文本。
+  function collectNameContent(el) {
+    if (isValueControl(el.tagName)) return "";
+    if (el.tagName === "IMG") return (el.getAttribute("alt") || "").trim();
+    const parts = [];
+    for (const child of el.childNodes) {
+      if (child.nodeType === 3) parts.push(child.nodeValue);
+      if (child.nodeType !== 1 || isAriaHidden(child)) continue;
+      if (isHiddenStyle(window.getComputedStyle(child))) continue;
+      parts.push(collectNameContent(child));
     }
-    return "";
+    return parts.join(" ").trim();
   }
 
   function collectSnapshot(doc, win) {
@@ -612,13 +633,7 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
       "select",
       "textarea",
       "summary",
-      '[role="button"]',
-      '[role="link"]',
-      '[role="checkbox"]',
-      '[role="radio"]',
-      '[role="switch"]',
-      '[role="tab"]',
-      '[role="menuitem"]',
+      ...INTERACTIVE_ROLES.map((role) => '[role="' + role + '"]'),
     ].join(", ");
     const interactiveElements = [];
     const interactiveList = doc.querySelectorAll ? Array.from(doc.querySelectorAll(interactiveSelector)) : [];
@@ -632,7 +647,8 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
         type: (el.getAttribute && el.getAttribute("type")) || "",
         width: Math.round(rect.width * 100) / 100,
         height: Math.round(rect.height * 100) / 100,
-        text: collectAccessibleText(el),
+        nameFromContent: collectNameContent(el),
+        alt: (el.getAttribute && el.getAttribute("alt")) || "",
         ariaLabel: (el.getAttribute && el.getAttribute("aria-label")) || "",
         ariaLabelledByText: resolveAriaLabelledBy(el, doc),
         labelText: resolveFormLabel(el, doc),
