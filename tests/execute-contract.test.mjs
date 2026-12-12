@@ -121,6 +121,7 @@ test("A2: execution gates the live graph before selection, resumption, merge and
   assert.match(contract, /已批准.*证据未变.*无关节点.*无需重做/);
   assert.match(read("skills/scd-project/references/project-contract.md"), /--execution.*done.*waiting.*blockers/);
   assert.match(read("skills/scd-next/SKILL.md"), /--execution.*UNVERIFIED.*不得建议开工/);
+  assert.match(read("skills/scd-quickdev/SKILL.md"), /项目节点.*--execution.*实时证据/);
 });
 
 test("A3: stale completion, missing acceptance and unmerged PRs fail closed on recovery", () => {
