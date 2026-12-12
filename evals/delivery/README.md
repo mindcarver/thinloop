@@ -47,3 +47,20 @@ node evals/delivery/run.mjs --mode model --model gpt-6-astra --output work/evals
 每个 tracker 事件保存顺序号、进程 PID、绑定提交和状态；`summary.json` 保存模式与结果。模型轨迹保留命令执行、返回结果及结构化结论，可逐条核对，不能只阅读 Agent 最终回答。`implementation.diff`、`clamp.mjs`、`clamp.test.mjs` 支持离线运行 `node --test clamp.test.mjs` 复核代码。fixtures 的临时绝对路径不再可访问是预期行为；提交 SHA 与事件、归档代码一起承担证据作用。
 
 “进程中断恢复”是协议工作进程恢复，不是模型会话恢复；“负例虚假声明”是注入的对抗素材，不是实际编码 Agent 生成的假话。单次模型 smoke 只证明该模型在该 fixture 的观察行为，不能用于推断概率、节省量或相对原生 Agent 的优势。
+
+## 库存组合协议
+
+用 Node.js 22 和 Git 运行，不请求模型。首条命令向标准输出写 JSON，断言失败时非零退出。
+
+```sh
+node evals/delivery/parallel.mjs
+node --test tests/delivery-parallel.test.mjs
+```
+
+本场景复用文件跟踪器和图验证器。进程、工作树、提交、临时 bare remote 和推送均真实执行。Issue、PR、批准、验收和丢失响应由本地协议模拟。测试结束销毁临时目录，JSON 中的路径只用于区分工作树。
+
+- B1 先尝试提前组装和重叠写入。两个子进程各写完自己的模块后等待同一放行信号。检查 `started` 和 `finished` 的 PID、单调时钟纳秒值、提交与文件范围。先合并 normalize，再拒绝 csv 的旧基准并更新、重验。
+- B2 在组装 v1 通过后注入待批 v2，尝试合并。批准后终止等待中的测试进程，由另一 PID 重读跟踪器和远端。最终推送成功后进程以 77 退出，PR 和 Issue 仍开放。新进程重新核对远端与证据，`remoteHistory` 来自 bare remote 的 main reflog，排除初始提交。
+- B3 局部检查均通过时，组装误读字段、遗漏名称修剪各产生 `FAIL`。旧成功记录、缺少原验收项证据各产生 `BLOCKED`。每次拒绝都记录当时的远端与开放状态。最终对主干重跑检查，再核实清理和关闭次序。顶层 `PASS` 表示协议识别预设故障并通过正例。
+
+[库存夹具](inventory.mjs) 的 `seedInventory(cwd)` 在空目录写入三个模块桩和未提交笔记，初始化基准时只暂存 `*.mjs`。两项模块约定为 `normalize({id,name})` 保留字符串 id 并修剪 name，`csv(value)` 编码单个字段，含逗号或双引号时以双引号包裹并将内部双引号加倍。组装入口 `node export.mjs` 从标准输入读取 JSON 数组，按输入顺序向标准输出写 UTF-8 CSV。v1 表头为 `name`，v2 表头为 `id,name`，编号保留前导零。表头和每行都以单个 LF 结束。固定输入和预期输出见 `samples`，`observeInventory(cwd, version)` 逐项启动入口并比较完整输出。`inventoryGraph()` 提供正常图和已完成上游仍带人工门、阻塞项的冲突图，供执行检查复验。
