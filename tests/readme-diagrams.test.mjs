@@ -108,7 +108,7 @@ test("diagram stage summaries remain traceable to authoritative skill workflows"
     quickdev: [
       /确定边界/,
       /最小修复/,
-      /运行直接练习变更[\s\S]*构建[\s\S]*测试/,
+      /运行直接覆盖变更的最强可行检查、构建及相关测试/,
       /审计整个 Issue/,
       /独立的新上下文子 Agent/,
     ],
