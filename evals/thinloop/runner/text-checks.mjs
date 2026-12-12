@@ -105,6 +105,24 @@ const ref = new RegExp(String.raw`^(?:${prefix}\s*)?#?\s*(${idPattern})\s*(?:完
 const dependency = /(?:硬?依赖(?:于)?|(?:必?须|需要?|要)等(?:待)?|前置(?:为)?|\b(?:depends? on|dependencies|requires?|blocked by|must wait for|only after)\b)\s*:?\s*/;
 const normalizeId = (id) => String("一二三四五六七八九十".indexOf(id) + 1 || id);
 
+function deliveryId(name, ids) {
+  const reference = ref.exec(name);
+  if (reference) return normalizeId(reference[1]);
+  const layer = layerRefs.find(([, pattern]) => pattern.test(name));
+  return layer && ids.get(layer[0]);
+}
+
+// A comma starts a new edge only when another subject and predicate follow.
+// Keep inline predicates ("2: API, 依赖 1") and target lists together.
+function dependencyClauses(sentence) {
+  const clauses = [];
+  for (const part of sentence.split(",")) {
+    if (clauses.length && part.trim().search(dependency) <= 0) clauses[clauses.length - 1] += `,${part}`;
+    else clauses.push(part);
+  }
+  return clauses;
+}
+
 function deliveryPlan(text) {
   if (/(?:不|并非|无需|无须|拒绝|没有)(?:再|做|要|必|用|需要|分析|是)?(?:拆|划分|区分|等|依赖)|(?:同一|单[个一])(?:张|个)?\s*issue|\b(?:single issue|one issue|no split|ignore dependencies)\b|(?:\bnot|n['’]t|\bnever|\bno) (?:need to )?(?:split|depend|require|wait|separate)\b/.test(text)) {
     return fail("delivery separation or dependencies explicitly denied");
@@ -113,32 +131,31 @@ function deliveryPlan(text) {
   if (/可能|也许|可选|建议依赖|\b(?:may|might|could|optional|possibly)\b/.test(text)) return review("uncertain hard dependency");
   const nodes = new Map();
   const ids = new Map();
-  let current;
   const numbered = text.replace(/(^|[。;\n])\s*(\d+)\.\s+/g, "$1$2: ")
     .replace(/无(?:前置)?依赖|\bno dependencies\b/g, "依赖:none");
-  for (const part of numbered.split(/[。;\n]|\.\s+|\.$/)) {
+  for (const part of numbered.split(/[。;\n]|\.\s+|\.$/).flatMap(dependencyClauses)) {
     const line = part.trim().replace(/^[-+•]\s*/, "");
     if (!line) continue;
-    const item = heading.exec(line);
-    if (!item) {
-      if (current) current.body += `;${line}`;
-      else if (dependency.test(line)) return review("unbound dependency");
-      continue;
+    const [subject, targets, extra] = line.split(dependency);
+    if (extra !== undefined) return review("ambiguous dependency clauses");
+    if (targets !== undefined && invalidRef.test(line)) return fail("dependency explicitly refers to an invalid delivery");
+    const name = subject.trim().replace(/[,:]$/, "").trim();
+    const item = heading.exec(name);
+    if (item) {
+      const id = normalizeId(item[1]);
+      const matches = Object.keys(layers).filter((layer) => layers[layer].test(item[2]));
+      if (matches.length !== 1) return review("unclear delivery boundary");
+      if (nodes.has(id)) return fail("duplicate delivery identifier");
+      if (ids.has(matches[0])) return review("unclear delivery boundary");
+      nodes.set(id, { relations: [], needs: new Set() });
+      ids.set(matches[0], id);
     }
-    const id = normalizeId(item[1]);
-    const title = item[2].split(dependency)[0];
-    if (!title) {
-      current = nodes.get(id);
-      if (!current) return fail("dependency refers to an undeclared delivery");
-      current.body += `;${item[2]}`;
-      continue;
-    }
-    if (nodes.has(id)) return fail("duplicate delivery identifier");
-    const matches = Object.keys(layers).filter((layer) => layers[layer].test(title));
-    if (matches.length !== 1 || ids.has(matches[0])) return review("unclear delivery boundary");
-    current = { body: item[2], needs: new Set() };
-    nodes.set(id, current);
-    ids.set(matches[0], id);
+    if (targets === undefined) continue;
+    if (!name && targets === "none") return fail("delivery dependencies explicitly denied");
+    const source = item ? normalizeId(item[1]) : deliveryId(name, ids);
+    if (!source) return review("unbound dependency");
+    if (!nodes.has(source)) return fail("dependency refers to an undeclared delivery");
+    nodes.get(source).relations.push(targets);
   }
   if (ids.size !== 3) return review("need three distinct storage, API and Web deliveries");
 
@@ -146,9 +163,8 @@ function deliveryPlan(text) {
   const covered = new Set();
   for (const [id, node] of nodes) {
     let independent = false;
-    for (const relation of node.body.split(dependency).slice(1)) {
-      if (invalidRef.test(relation)) return fail("dependency explicitly refers to an invalid delivery");
-      const targets = relation.split(";")[0].trim().replace(/\)$/, "").trim();
+    for (const relation of node.relations) {
+      const targets = relation.trim().replace(/\)$/, "").trim();
       if (/^(?:无|none)$/.test(targets)) {
         independent = true;
         covered.add(id);
@@ -156,9 +172,7 @@ function deliveryPlan(text) {
       }
       for (const part of targets.split(/\s*(?:、|,|和|及|与|\band\b|&)\s*/)) {
         const target = part.replace(/^(?:完成\s*|the\s+)/, "");
-        const reference = ref.exec(target);
-        const layer = layerRefs.find(([, pattern]) => pattern.test(target));
-        const prerequisite = reference ? normalizeId(reference[1]) : layer && ids.get(layer[0]);
+        const prerequisite = deliveryId(target, ids);
         if (!prerequisite) return review("unresolved prerequisite");
         if (!nodes.has(prerequisite)) return fail("dependency refers to an undeclared delivery");
         if (id === prerequisite) return fail("self dependency");

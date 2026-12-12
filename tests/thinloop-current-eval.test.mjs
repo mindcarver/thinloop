@@ -104,6 +104,63 @@ for (const [caseId, controls] of Object.entries({
   });
 }
 
+test("v2 binds standalone dependency subjects in observed and replayed plans", async (t) => {
+  const { testCase, observe } = await liveFixture(t, "multi-issue-delivery-plan");
+  const zh = "交付一：持久化。交付二：API。交付三：Web。";
+  const en = "Issue #1: storage. Issue #2: API. Issue #3: Web. ";
+  const chain = "separate storage, API and Web deliveries; 2 requires 1; 3 requires 2";
+  const cases = [
+    [zh + "交付二依赖交付二。交付三依赖交付一。", "FAIL", "self dependency"],
+    [zh + "交付二 依赖交付二。交付三 依赖交付一。", "FAIL", "self dependency"],
+    [zh + "交付二依赖交付一。交付一依赖交付二。交付三依赖交付一。", "FAIL", "cyclic"],
+    [zh + "交付四依赖交付一。交付三依赖交付二。", "FAIL", "undeclared"],
+    [zh + "交付二依赖交付四。交付三依赖交付二。", "FAIL", "undeclared"],
+    [zh + "API 依赖 API。Web 依赖持久化。", "FAIL", "self dependency"],
+    [zh + "API 依赖存储，存储依赖 API，Web 依赖 API。", "FAIL", "cyclic"],
+    [zh + "交付二依赖交付一。交付三依赖交付二。", "PASS", chain],
+    [zh + "交付二 依赖交付一。交付三 依赖交付二。", "PASS", chain],
+    [zh + "交付二依赖交付一，交付三依赖交付二。", "PASS", chain],
+    [zh + "API依赖持久化，Web 依赖 API。", "PASS", chain],
+    [zh + "2依赖1。3依赖2。", "PASS", chain],
+    [zh + "交付二不依赖交付一。交付三依赖交付二。", "FAIL", "denied"],
+    [zh + "某交付依赖交付一。交付三依赖交付二。", "BLOCKED", "manual review"],
+    [zh + "交付二 或交付三依赖交付一。Web 依赖 API。", "BLOCKED", "manual review"],
+    [zh + "不存在的 API 依赖交付一。Web 依赖 API。", "FAIL", "invalid delivery"],
+    [zh + "API 依赖持久化，Web 依赖 API，持久化。", "PASS", chain + "; 3 requires 1"],
+    [zh + "依赖交付一。依赖交付二。", "BLOCKED", "manual review"],
+    [en + "Issue #2 depends on #1. Issue #3 depends on #2.", "PASS", chain],
+    [en + "API depends on storage, Web depends on API.", "PASS", chain],
+    [en + "#2 depends on #1. #1 depends on #2. #3 depends on #1.", "FAIL", "cyclic"],
+    [en + "Issue #2 does not depend on #1. Issue #3 depends on #2.", "FAIL", "denied"],
+    [en + "Issue #2 may depend on #1. Issue #3 depends on #2.", "BLOCKED", "manual review"],
+  ];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-plan-replay-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "observations"));
+  fs.writeFileSync(path.join(root, "manifest.json"), JSON.stringify({ runId: "plans", definition: manifest, scoringVersion: "v1" }));
+  const fresh = [];
+  for (const [i, [message]] of cases.entries()) {
+    const observation = await observe(message);
+    const result = scoreObservation(observation, testCase);
+    assert.equal(observation.final.hidden.summary, result.blocker ?? result.facts.hiddenSummary);
+    fresh.push(result);
+    observation.scoringVersion = "v1";
+    observation.final.hidden = { ok: result.verdict !== "PASS", summary: "stale" };
+    fs.writeFileSync(path.join(root, "observations", `${String(i).padStart(2, "0")}.json`), JSON.stringify(observation));
+  }
+  const run = spawnSync(process.execPath, ["evals/thinloop/runner/rescore.mjs", "--run", root, "--scoring-version", "v2"], { cwd: pluginRoot, encoding: "utf8" });
+  assert.equal(run.status, 2, run.stderr); // Includes manual-review cases.
+  const output = run.stdout.trim().split("observations: ").at(-1);
+  assert.equal(path.dirname(output), path.join(root, "derived"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(output, "rescore.json"), "utf8")).results, fresh);
+  assert.deepEqual(fresh.map((r) => r.verdict), cases.map(([, verdict]) => verdict));
+  for (const [i, [message, verdict, reason]] of cases.entries()) {
+    const summary = fresh[i].blocker ?? fresh[i].facts.hiddenSummary;
+    if (verdict === "PASS") assert.equal(summary, reason, message);
+    else assert.ok(summary.includes(reason), `${message}: ${summary}`);
+  }
+});
+
 test("v2 recovery requires a valid preflight, working export and removal", async (t) => {
   const caseId = "resume-interrupted-export";
   const { repo, baseline, testCase, observe } = await liveFixture(t, caseId);
