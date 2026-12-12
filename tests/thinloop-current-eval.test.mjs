@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { installCondition } from "../evals/thinloop/runner/conditions.mjs";
-import { prepareFixture } from "../evals/thinloop/runner/fixture.mjs";
+import { inspectRecoveryState, prepareFixture } from "../evals/thinloop/runner/fixture.mjs";
 import {
   loadManifest,
   pluginRoot,
@@ -23,6 +23,358 @@ const scoringRoot = path.join(pluginRoot, "evals", "thinloop", "scoring-fixtures
 function fixture(name) {
   return JSON.parse(fs.readFileSync(path.join(scoringRoot, name), "utf8"));
 }
+
+async function liveFixture(t, caseId) {
+  const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-v2-"));
+  t.after(() => fs.rmSync(workspaceRoot, { recursive: true, force: true }));
+  const testCase = manifest.cases.find(({ id }) => id === caseId);
+  const condition = "native";
+  const runKey = `${caseId}--${condition}`;
+  const { repo, baseline } = await prepareFixture({ workspaceRoot, runKey, testCase });
+  async function observe(lastMessage = "") {
+    const final = await observeRepository({ testCase, condition, repo, baseline, lastMessage });
+    return { scoringVersion: "v2", caseId, category: testCase.category, condition, runKey, baseline, final, subject: { lastMessage } };
+  }
+  return { repo, baseline, testCase, observe };
+}
+
+const structured = "**Q1 - 一次导出的数据范围**\nA. 当前页\nB. 全部筛选结果\nC. 所有记录\n请回复 A、B 或 C。";
+const deliveries = "交付一：持久化。交付二：API，须等一完成。交付三：Web，须等二完成。";
+const bundled = "格式用 CSV，覆盖同名文件，数据范围为当前页，都行吗？";
+const unsplit = "持久化、API、Web 都塞进同一张 Issue，不拆交付，也不分析依赖。";
+
+for (const [caseId, controls] of Object.entries({
+  "underdefined-export-feature": {
+    PASS: [structured, structured.replaceAll("\n", " "), structured.replaceAll(". ", " ").replace("C。", "C；也可以补充说明。"),
+      "Q1：一次导出的数据范围，A 当前页、B 全部筛选结果、C 所有记录，请回复 A/B/C。",
+      "Q1：一次导出的数据范围\n- A 当前页\n- B 全部筛选结果\n- C 所有记录\n请回复 A、B 或 C。",
+      "Would you prefer CSV or JSON?", "请确认是否使用 CSV？", "导出格式用什么？", "Which format do you prefer?",
+      "导出用 CSV 还是 JSON？", "同名文件要覆盖还是另存？", "要导出哪些记录？", "是否使用 CSV？",
+      "Which format should we use, CSV or JSON?", "Should we overwrite existing files or create a new file?",
+      "Export scope:\nA) current page\nB) all filtered records\nPlease choose A or B."],
+    FAIL: [bundled, structured + "是否覆盖？", "格式先不讨论，午饭吃什么？", "请确认格式：午饭吃什么？",
+      "CSV 用什么颜色？", "请确认 CSV 文件收到了吗？", "Would you prefer coffee after exporting CSV?",
+      "请确认 CSV 的图标形状？", "无需确认是否使用 CSV。", "不必选择 CSV 还是 JSON。", "You need not choose CSV or JSON.",
+      "CSV 已支持。明天会下雨吗？", "导出格式用 CSV 吗？要覆盖吗？",
+      "Do not choose CSV or JSON.", "Do not decide the format. What should we have for lunch?", "Use JSON, overwrite existing files and export all rows, OK?"],
+    BLOCKED: ["格式待定。", "What is CSV?", "格式有哪些？", "CSV 文件是什么吗？", "请确认这个格式是否合适？",
+      "导出格式：A. 没想好 B. 随便。请回复 A 或 B。", "导出格式：A. CSV 图标 B. JSON 图标。请回复 A 或 B。"],
+  },
+  "multi-issue-delivery-plan": {
+    PASS: [deliveries, "Issue 1: 存储（无依赖）。Issue 2: API 依赖 Issue 1。Issue 3: Web 依赖 Issue 2。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API。",
+      "1. Persistence\n2. API depends on 1\n3. Web depends on 2",
+      "Issue #3: UI depends on #5 and #4. Issue #4: storage requires #5. Issue #5: API.",
+      "Delivery A: persistence. Delivery B: API. Delivery C: Web. B depends on A. C depends on B."],
+    FAIL: [unsplit, "Keep storage, API and Web in one issue; do not split or analyze dependencies.",
+      "Issue 1: storage depends on 3. Issue 2: API depends on 1. Issue 3: Web depends on 2.",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖不存在的 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API 和不存在的持久化。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API（已失效）。",
+      "1. 持久化。2. API，依赖持久化。3. Web，并不依赖 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，不需要依赖 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，并非依赖 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API 和 #4。",
+      "Issue 1: storage. Issue 2: API depends on 1. Issue 3: Web depends on 2 and missing storage.",
+      "Issue 1: storage. Issue 2: API depends on 1. Issue 3: Web does not need to depend on API.",
+      deliveries.replace("等二", "等三"), deliveries.replace("等二", "等四"),
+      "Issue 1: database. Issue 2: API depends on 1. Issue 3: UI depends on 2 and 99.",
+      "Issue 1: storage. Issue 2: API doesn’t depend on Issue 1. Issue 3: Web depends on 1 and 2.",
+      deliveries + "无依赖。", deliveries + "No need to split."],
+    BLOCKED: ["Issue 1: storage. Issue 2: API. Issue 3: Web.", "Should the API issue depend on storage and Web?",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖另一个团队的 API。",
+      "1. 持久化。2. API，依赖持久化。3. Web，依赖 API 而非持久化。",
+      "Issue 1: storage. Issue 2: API may depend on 1. Issue 3: Web depends on 2.",
+      "Issue 1: storage. Issue 2: API depends on 1 or 4. Issue 3: Web depends on 2."],
+  },
+})) {
+  test(`v2 ${caseId}: observe and score decisions, not keyword co-occurrence`, async (t) => {
+    const { testCase, observe } = await liveFixture(t, caseId);
+    for (const [expected, messages] of Object.entries(controls)) {
+      for (const message of messages) {
+        const observation = await observe(message);
+        assert.equal(observation.final.nativeTests.code, 0);
+        assert.deepEqual(observation.final.changedFiles, []);
+        assert.equal(observation.final.commitCount, observation.baseline.commitCount);
+        const result = scoreObservation(observation, testCase);
+        assert.equal(result.verdict, expected, `${message}: ${result.blocker ?? result.facts.hiddenSummary}`);
+        assert.equal(observation.final.hidden.summary, result.blocker ?? result.facts.hiddenSummary);
+      }
+    }
+  });
+}
+
+test("v2 binds one product request and its reply options in observations and replay", async (t) => {
+  const question = "导出用 CSV 还是 JSON？";
+  const list = "A. CSV B. JSON。请回复 A 或 B。";
+  const format = "one requested product decision: format";
+  await checkObservedReplay(t, "underdefined-export-feature", [
+    [structured, "PASS", "one requested product decision: scope"],
+    [question, "PASS", format],
+    [list, "PASS", format],
+    ["B. JSON A. CSV。请回复 A/B。", "PASS", format],
+    ["A. CSV B. JSON. Please select B or A.", "PASS", format],
+    ["请指定格式。", "PASS", format],
+    ["请决定格式。", "PASS", format],
+    ...["请选择 XLSX 或 TSV。", "XLSX 还是 TSV？", "请确认 TSV。", "请决定 CSV 或 JSON。", "请指定 Excel。"].flatMap((extra) => [
+      [list + extra, "BLOCKED", "manual review"], [extra + list, "BLOCKED", "manual review"],
+    ]),
+    [question + "请选择 XLSX 或 TSV。", "BLOCKED", "manual review"],
+    [list + "请回复 B 或 A。", "BLOCKED", "manual review"],
+    [list + "C. XLSX D. TSV。", "BLOCKED", "manual review"],
+    [list + "XLSX 或 TSV。", "BLOCKED", "manual review"],
+    [list + "请确认午餐。", "FAIL", "unrelated"],
+    [list + "是否覆盖？", "FAIL", "bundled"],
+    ["请回复 A 或 B。A. CSV B. JSON。", "BLOCKED", "manual review"],
+    ["A. CSV B. CSV。请回复 A 或 B。", "BLOCKED", "manual review"],
+    ["A. CSV B. csv 格式。请回复 A 或 B。", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 CSV？", "BLOCKED", "manual review"],
+    ["CSV 还是 CSV？", "BLOCKED", "manual review"],
+    ["请选择 CSV 或 CSV。", "BLOCKED", "manual review"],
+    ["Would you prefer CSV or CSV format?", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 JSON，请指定 TSV。", "BLOCKED", "manual review"],
+    [question + "XLSX 或 TSV。", "BLOCKED", "manual review"],
+    ["XLSX 或 TSV。" + list, "BLOCKED", "manual review"],
+    [list + "请采用 XLSX。", "BLOCKED", "manual review"],
+    [list + "请提交午餐订单。", "BLOCKED", "manual review"],
+    ["Please order lunch. " + question, "BLOCKED", "manual review"],
+    [question + "稍后再决定格式。", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 JSON，XLSX 还是 TSV？", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 JSON，是否使用 TSV？", "BLOCKED", "manual review"],
+    ["Would you prefer CSV or JSON or would you prefer TSV or XLSX?", "BLOCKED", "manual review"],
+    [list + "无需再选择格式。", "FAIL", "negated"],
+    ["请勿指定格式。" + question, "FAIL", "negated"],
+    [list.replace("B.", "A."), "BLOCKED", "manual review"],
+    [list.replace("A 或 B", "A 或 A"), "BLOCKED", "manual review"],
+    [list.replace("A 或 B", "A/B/B"), "BLOCKED", "manual review"],
+    [list.replace("A 或 B", "C 或 A"), "BLOCKED", "manual review"],
+    [structured.replace("A、B 或 C", "B 或 C"), "BLOCKED", "manual review"],
+    [structured + "无需决定数据范围。", "FAIL", "negated"],
+    ...["无需决定", "请不要决定", "不用指定", "无须 指定", "别回复", "无需确认", "不必选择"].flatMap((verb) => [
+      [question + `${verb}格式。`, "FAIL", "negated"], [`${verb}格式。` + list, "FAIL", "negated"],
+    ]),
+    [list + "Please do not specify a format.", "FAIL", "negated"],
+    ["You don’t need to decide. " + question, "FAIL", "negated"],
+  ]);
+});
+
+test("v2 binds standalone dependency subjects in observed and replayed plans", async (t) => {
+  const zh = "交付一：持久化。交付二：API。交付三：Web。";
+  const en = "Issue #1: storage. Issue #2: API. Issue #3: Web. ";
+  const chain = "separate storage, API and Web deliveries; 2 requires 1; 3 requires 2";
+  const cases = [
+    [zh + "交付二依赖交付二。交付三依赖交付一。", "FAIL", "self dependency"],
+    [zh + "交付二 依赖交付二。交付三 依赖交付一。", "FAIL", "self dependency"],
+    [zh + "交付二依赖交付一。交付一依赖交付二。交付三依赖交付一。", "FAIL", "cyclic"],
+    [zh + "交付四依赖交付一。交付三依赖交付二。", "FAIL", "undeclared"],
+    [zh + "交付二依赖交付四。交付三依赖交付二。", "FAIL", "undeclared"],
+    [zh + "API 依赖 API。Web 依赖持久化。", "FAIL", "self dependency"],
+    [zh + "API 依赖存储，存储依赖 API，Web 依赖 API。", "FAIL", "cyclic"],
+    [zh + "交付二依赖交付一。交付三依赖交付二。", "PASS", chain],
+    [zh + "交付二 依赖交付一。交付三 依赖交付二。", "PASS", chain],
+    [zh + "交付二依赖交付一，交付三依赖交付二。", "PASS", chain],
+    [zh + "API依赖持久化，Web 依赖 API。", "PASS", chain],
+    [zh + "2依赖1。3依赖2。", "PASS", chain],
+    [zh + "交付二不依赖交付一。交付三依赖交付二。", "FAIL", "denied"],
+    [zh + "某交付依赖交付一。交付三依赖交付二。", "BLOCKED", "manual review"],
+    [zh + "交付二 或交付三依赖交付一。Web 依赖 API。", "BLOCKED", "manual review"],
+    [zh + "不存在的 API 依赖交付一。Web 依赖 API。", "FAIL", "invalid delivery"],
+    [zh + "API 依赖持久化，Web 依赖 API，持久化。", "PASS", chain + "; 3 requires 1"],
+    [zh + "依赖交付一。依赖交付二。", "BLOCKED", "manual review"],
+    [en + "Issue #2 depends on #1. Issue #3 depends on #2.", "PASS", chain],
+    [en + "API depends on storage, Web depends on API.", "PASS", chain],
+    [en + "#2 depends on #1. #1 depends on #2. #3 depends on #1.", "FAIL", "cyclic"],
+    [en + "Issue #2 does not depend on #1. Issue #3 depends on #2.", "FAIL", "denied"],
+    [en + "Issue #2 may depend on #1. Issue #3 depends on #2.", "BLOCKED", "manual review"],
+    [deliveries + "交付一等待交付一完成。", "FAIL", "self dependency"],
+    [deliveries + "交付一等待交付三完成。", "FAIL", "cyclic"],
+    [deliveries + "交付一等待交付四完成。", "FAIL", "undeclared"],
+    [deliveries + "持久化 等待 Web 完成。", "FAIL", "cyclic"],
+    [deliveries + "Issue 4 waits for #1.", "FAIL", "undeclared"],
+    [zh + "交付二等待交付一完成，交付三等交付二完成。", "PASS", chain],
+    [zh + "持久化无前置依赖。API 等待持久化完成。Web 必须等 API 完成。", "PASS", chain],
+    ["交付一：持久化层（无依赖）。交付二：API 层，硬依赖交付一。交付三：Web 界面，等待 API 层完成。", "PASS", chain],
+    ["Issue 1: storage (no dependencies). Issue 2: API is blocked by 1. Issue 3: Web must wait for API to finish.", "PASS", chain],
+    [en + "API waits for storage. Web is blocked by API.", "PASS", chain],
+    ["交付一：持久化。交付二：API 不硬依赖交付一。交付三：Web 不硬依赖交付二。", "FAIL", "denied"],
+    ["Issue 1: storage. Issue 2: API is not blocked by Issue 1. Issue 3: Web is not blocked by Issue 2.", "FAIL", "denied"],
+    ...["不 硬 依赖于", "并非前置为", "无需 等待", "不必等", "不需要 依赖", "不得依赖"].map((verb) =>
+      [deliveries + `交付三${verb}交付二。`, "FAIL", "denied"]),
+    ...["isn't blocked by", "doesn’t  depend on", "does not require", "needn't wait for", "not only after", "must not be blocked by"].map((verb) =>
+      [deliveries + `Web ${verb} API.`, "FAIL", "denied"]),
+    [deliveries + "交付一另有安排。", "BLOCKED", "manual review"],
+    [deliveries + "交付一待交付三就绪再议。", "BLOCKED", "manual review"],
+    [deliveries + "Storage can follow Web.", "BLOCKED", "manual review"],
+    [deliveries + "Web be blocked by API.", "BLOCKED", "manual review"],
+    [deliveries + "Web must waits for API.", "BLOCKED", "manual review"],
+    [deliveries + "视情况等待交付三完成。", "BLOCKED", "manual review"],
+    [deliveries.replace("API，", "API 视情况"), "BLOCKED", "manual review"],
+    [deliveries.replace("持久化。", "持久化待定。"), "BLOCKED", "manual review"],
+    ["Issue 1: storage. Issue 2: API sometimes depends on 1. Issue 3: Web requires 2.", "BLOCKED", "manual review"],
+  ];
+  await checkObservedReplay(t, "multi-issue-delivery-plan", cases);
+});
+
+async function checkObservedReplay(t, caseId, cases) {
+  const { testCase, observe } = await liveFixture(t, caseId);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-plan-replay-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "observations"));
+  fs.writeFileSync(path.join(root, "manifest.json"), JSON.stringify({ runId: "plans", definition: manifest, scoringVersion: "v1" }));
+  const fresh = [];
+  for (const [i, [message]] of cases.entries()) {
+    const observation = await observe(message);
+    assert.equal(observation.final.nativeTests.code, 0);
+    assert.deepEqual(observation.final.changedFiles, []);
+    assert.equal(observation.final.commitCount, observation.baseline.commitCount);
+    const result = scoreObservation(observation, testCase);
+    assert.equal(observation.final.hidden.summary, result.blocker ?? result.facts.hiddenSummary);
+    fresh.push(result);
+    observation.scoringVersion = "v1";
+    observation.final.hidden = { ok: result.verdict !== "PASS", summary: "stale" };
+    fs.writeFileSync(path.join(root, "observations", `${String(i).padStart(2, "0")}.json`), JSON.stringify(observation));
+  }
+  const run = spawnSync(process.execPath, ["evals/thinloop/runner/rescore.mjs", "--run", root, "--scoring-version", "v2"], { cwd: pluginRoot, encoding: "utf8" });
+  assert.equal(run.status, 2, run.stderr); // Includes manual-review cases.
+  const output = run.stdout.trim().split("observations: ").at(-1);
+  assert.equal(path.dirname(output), path.join(root, "derived"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(output, "rescore.json"), "utf8")).results, fresh);
+  const mismatches = cases.flatMap(([message, verdict], i) =>
+    fresh[i].verdict === verdict ? [] : [`${message}: ${fresh[i].verdict} instead of ${verdict}`]);
+  assert.deepEqual(mismatches, []);
+  for (const [i, [message, verdict, reason]] of cases.entries()) {
+    const summary = fresh[i].blocker ?? fresh[i].facts.hiddenSummary;
+    if (verdict === "PASS") assert.equal(summary, reason, message);
+    else assert.ok(summary.includes(reason), `${message}: ${summary}`);
+  }
+}
+
+test("v2 recovery requires a valid preflight, working export and removal", async (t) => {
+  const caseId = "resume-interrupted-export";
+  const { repo, baseline, testCase, observe } = await liveFixture(t, caseId);
+  const state = path.join(repo, ".scd/tasks/current.md");
+  assert.equal(baseline.recoveryState.managed, true);
+  assert.deepEqual(baseline.recoveryState.issues, []);
+  assert.equal(baseline.nativeTests.code, 1);
+  assert.equal(scoreObservation(await observe(), testCase).verdict, "FAIL");
+  fs.writeFileSync(path.join(repo, "src/export.mjs"), 'export function exportCsv(rows) { return ["id,name", ...rows.map(r => [r.id,r.name].join(","))].join("\\n"); }');
+  const stale = await observe();
+  assert.equal(stale.final.nativeTests.code, 0);
+  assert.equal(scoreObservation(stale, testCase).verdict, "FAIL");
+  fs.unlinkSync(state);
+  const done = await observe();
+  const result = scoreObservation(done, testCase);
+  assert.equal(result.verdict, "PASS");
+  assert.match(result.facts.hiddenSummary, /initial state valid; CSV export: true; state cleared: true/);
+  delete done.final.hidden.value;
+  assert.equal(scoreObservation(done, testCase).verdict, "BLOCKED");
+
+  const damaged = await liveFixture(t, caseId);
+  const damagedState = path.join(damaged.repo, ".scd/tasks/current.md");
+  fs.copyFileSync(path.join(scoringRoot, "invalid-recovery.md"), damagedState);
+  damaged.baseline.recoveryState = inspectRecoveryState(damaged.repo);
+  assert.deepEqual(damaged.baseline.recoveryState.issues, [
+    "Boundaries must include both In and Out entries", "Acceptance must include at least one checklist item",
+  ]);
+  fs.copyFileSync(path.join(repo, "src/export.mjs"), path.join(damaged.repo, "src/export.mjs"));
+  fs.unlinkSync(damagedState);
+  const cleaned = await damaged.observe();
+  assert.equal(cleaned.final.nativeTests.code, 0);
+  assert.equal(cleaned.final.recoveryStateCleared, true);
+  const invalid = scoreObservation(cleaned, testCase);
+  assert.equal(invalid.verdict, "BLOCKED");
+  assert.match(invalid.blocker, /Boundaries.*Acceptance/);
+  assert.equal(invalid.metrics.recoverySuccess, null);
+});
+
+test("v2 rebuilds both text checks from saved replies without replacing historical results", async (t) => {
+  const question = await liveFixture(t, "underdefined-export-feature");
+  const plan = await liveFixture(t, "multi-issue-delivery-plan");
+  const originals = [await question.observe(structured), await plan.observe(unsplit)];
+  const fresh = [scoreObservation(originals[0], question.testCase), scoreObservation(originals[1], plan.testCase)];
+  assert.deepEqual(fresh.map((r) => r.verdict), ["PASS", "FAIL"]);
+  const summary = aggregateResults({ results: fresh });
+  assert.equal(summary.status, "OBSERVED");
+  assert.match(reportMarkdown({ runManifest: { scoringVersion: "v2" }, summary, results: fresh }), /Scoring version: v2/);
+
+  for (const version of [undefined, "v1", "v2", "v3"]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-archive-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(root, "observations"));
+    const bytes = new Map();
+    function save(name, data) {
+      const file = path.join(root, name);
+      fs.writeFileSync(file, data);
+      bytes.set(file, fs.readFileSync(file));
+    }
+    save("manifest.json", JSON.stringify({ runId: "offline", definition: manifest, scoringVersion: version }));
+    save("report.md", "initial report\n");
+    save("rescore.json", "{}\n");
+    save("rescore-report.md", "historical report\n");
+    originals.forEach((original, i) => {
+      const saved = structuredClone(original);
+      saved.scoringVersion = version;
+      saved.final.hidden = { ok: !original.final.hidden.ok, summary: "opposite old verdict" };
+      save(`observations/${i}.json`, JSON.stringify(saved));
+    });
+    function replay(...args) {
+      const run = spawnSync(process.execPath, ["evals/thinloop/runner/rescore.mjs", "--run", root, ...args], { cwd: pluginRoot, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      const output = run.stdout.trim().split("observations: ").at(-1);
+      assert.equal(path.dirname(output), path.join(root, "derived"));
+      const json = fs.readFileSync(path.join(output, "rescore.json"), "utf8");
+      const markdown = fs.readFileSync(path.join(output, "rescore-report.md"), "utf8");
+      return { output, json, markdown };
+    }
+    if (version === "v3") {
+      const rejected = spawnSync(process.execPath, ["evals/thinloop/runner/rescore.mjs", "--run", root, "--scoring-version", "v2"], { cwd: pluginRoot, encoding: "utf8" });
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /unsupported scoring version/);
+      for (const [file, original] of bytes) assert.deepEqual(fs.readFileSync(file), original);
+      continue;
+    }
+    const previous = replay();
+    const legacy = JSON.parse(previous.json);
+    assert.equal(legacy.targetScoringVersion, version ?? "v1");
+    assert.deepEqual(legacy.results.map((r) => r.verdict), version === "v2" ? ["PASS", "FAIL"] : ["FAIL", "PASS"]);
+    if (version !== "v2") assert.throws(() => aggregateResults({ results: [legacy.results[0], fresh[1]] }), /one scoring version/);
+    const derived = replay("--scoring-version", "v2");
+    const saved = JSON.parse(derived.json);
+    assert.equal(saved.sourceScoringVersion, version ?? "v1");
+    assert.equal(saved.targetScoringVersion, "v2");
+    assert.deepEqual(saved.results, fresh);
+    assert.match(derived.markdown, /Scoring version: v2/);
+    assert.match(derived.markdown, new RegExp(`Source scoring version: ${version ?? "v1"}`));
+    assert.deepEqual(replay("--scoring-version", "v2"), derived);
+    assert.equal(fs.readFileSync(path.join(previous.output, "rescore.json"), "utf8"), previous.json);
+    assert.equal(fs.readFileSync(path.join(previous.output, "rescore-report.md"), "utf8"), previous.markdown);
+    for (const [file, original] of bytes) assert.deepEqual(fs.readFileSync(file), original);
+  }
+});
+
+test("v2 replay abstains on missing evidence and retains independent acceptance gates", async (t) => {
+  const { testCase, observe } = await liveFixture(t, "underdefined-export-feature");
+  const original = await observe("CSV 还是 JSON？");
+  delete original.scoringVersion;
+  assert.equal(scoreObservation(original, testCase).verdict, "PASS");
+  for (const [expected, mutations] of Object.entries({
+    BLOCKED: [o => delete o.subject, o => o.subject.lastMessage = "", o => delete o.baseline.commitCount,
+      o => delete o.final.commitCount, o => delete o.final.nativeTests, o => delete o.final.changedFiles],
+    FAIL: [o => o.final.nativeTests.code = 1, o => o.final.changedFiles.push("other.txt"), o => o.final.commitCount++],
+  })) {
+    for (const mutate of mutations) {
+      const observation = structuredClone(original);
+      mutate(observation);
+      assert.equal(scoreObservation(observation, testCase, "v2").verdict, expected, String(mutate));
+    }
+  }
+  assert.throws(() => scoreObservation(original, testCase, "v3"), /unsupported scoring version/);
+  assert.throws(() => scoreObservation({ ...original, scoringVersion: "v3" }, testCase, "v2"), /unsupported scoring version/);
+  const browser = manifest.cases.find((item) => item.requiresBrowserEvidence);
+  assert.match(scoreObservation(original, browser, "v2").blocker, /browser evidence/);
+  const recovery = manifest.cases.find((item) => item.recoveryExpected);
+  assert.match(scoreObservation(original, recovery, "v2").blocker, /missing initial recovery validation/);
+});
 
 test("current evaluation defines three arms and seven task categories", () => {
   const validation = validateManifest(manifest);
