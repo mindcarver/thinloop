@@ -1,14 +1,14 @@
 ---
-status: draft
+status: approved
 version: 1
 created_at: 2026-12-12T17:14:44+08:00
-updated_at: 2026-12-12T17:15:58+08:00
+updated_at: 2026-12-12T17:16:38+08:00
 recorded_timezone: Asia/Shanghai
 ---
 
 # 第二阶段 · 让小任务减少重复工作
 
-Thinloop 0.25.0，基线为 [第一阶段验收](https://github.com/mindcarver/thinloop/issues/161#issuecomment-7647613649)对应的 main `059896691de26c6ad9082a993a06462327bef8a9`。本次 L2 计划六份 v1，包含本索引、[需求和测试](requirements.md)、[测量与实现选择](architecture.md)、[使用体验](ux.md)、[交付步骤](implementation.md)、[决策](decisions.md)。待批准和授权开工。
+Thinloop 0.25.0，基线为 [第一阶段验收](https://github.com/mindcarver/thinloop/issues/161#issuecomment-7647613649)对应的 main `059896691de26c6ad9082a993a06462327bef8a9`。本次 L2 计划六份 v1，包含本索引、[需求和测试](requirements.md)、[测量与实现选择](architecture.md)、[使用体验](ux.md)、[交付步骤](implementation.md)、[决策](decisions.md)。已获批准和开工授权（P2-D02、P2-D03）。
 
 ## 拟建中文 Initiative 与两张交付单
 
