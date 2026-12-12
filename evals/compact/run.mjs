@@ -72,7 +72,7 @@ export function eventEvidence(events, quickdevFiles) {
   };
 }
 
-function persisted(output, files, redactor) {
+export function persisted(output, files, redactor) {
   for (const file of relativeFiles(output)) {
     if (file.startsWith("repositories/") && file.includes("/.git/")) continue;
     const absolute = path.join(output, file);
@@ -84,22 +84,24 @@ function persisted(output, files, redactor) {
   writeJson(path.join(output, "evidence.json"), { files: relativeFiles(output).filter(file => file !== "evidence.json" && !file.includes("/.git/")).map(file => ({ file, sha256: sha256(fs.readFileSync(path.join(output, file))) })), payloads: files });
 }
 
-async function runOne({ trial, condition, output, snapshots, authFile, redactor }) {
+export async function runOne({ trial, condition, output, snapshots, authFile, redactor, protocol }) {
   const id = randomUUID(); // Subject-visible paths never reveal its condition.
   const testCase = cases.find(testCase => testCase.id === trial.caseId);
   const fixture = await prepareFixture({ workspaceRoot: output, runKey: id, testCase });
   const homes = createIsolatedHomes({ authFile, prefix: "thinloop-eval-" });
-  const quickdev = snapshots[condition];
+  const payload = snapshots[condition];
+  const quickdev = protocol ? Object.fromEntries(Object.entries(payload).filter(([file]) => file.startsWith("skills/scd-quickdev/"))) : payload;
   const raw = ensureDir(path.join(output, "traces", id));
   let subject, evidence, infrastructure = { blocked: false }, login;
   try {
-    const installed = { ...snapshots.shared, ...quickdev };
+    const installed = { ...snapshots.shared, ...payload };
     for (const [file, content] of Object.entries(installed)) {
       const target = path.join(homes.subject.codexHome, file);
       ensureDir(path.dirname(target)); fs.writeFileSync(target, content);
     }
     const installedIdentity = payloadIdentity(Object.fromEntries(Object.keys(installed).map(file => [file, fs.readFileSync(path.join(homes.subject.codexHome, file), "utf8")])));
     writeJson(path.join(raw, "installed-payload.json"), installedIdentity);
+    protocol?.check(fixture.baseline, installedIdentity, homes.subject.codexHome);
     login = await codexLoginStatus({ home: homes.subject, redactor });
     if (login.code !== 0) throw new Error("isolated existing Codex authentication unavailable");
     subject = await runSubjectTurn({ home: homes.subject, cwd: fixture.repo, prompt: prompt(testCase), model: definition.model,
@@ -117,11 +119,12 @@ async function runOne({ trial, condition, output, snapshots, authFile, redactor 
   await captureRepositoryEvidence({ repo: fixture.repo, outputDir: ensureDir(path.join(raw, "diff")), turn: 1, redactor });
   const final = await observeRepository({ testCase, condition, repo: fixture.repo, baseline: fixture.baseline, lastMessage: subject?.lastMessage ?? "" });
   const observation = {
+    ...(protocol && { scoringVersion: protocol.scoringVersion }),
     schemaVersion: 3, runKey: id, caseId: testCase.id, category: testCase.category, condition, repeat: trial.repeat,
     infrastructure, baseline: fixture.baseline, final, subject: subject ?? { metrics: {}, lastMessage: "" }, pricing: {},
   };
   const scored = scoreObservation(observation, testCase);
-  const result = { ...trial, id, condition, payloadSha256: payloadIdentity(quickdev).sha256,
+  const result = { ...trial, id, condition, payloadSha256: payloadIdentity(payload).sha256,
     evidence, scored, durationMs: subject?.durationMs ?? null, secretRedactions: (login?.secretRedactions ?? 0) + (subject?.secretRedactions ?? 0) };
   writeJson(path.join(output, "observations", `${id}.json`), JSON.parse(redactor(JSON.stringify(observation)).text));
   writeJson(path.join(output, "results", `${trial.pair}-${condition}.json`), JSON.parse(redactor(JSON.stringify(result)).text));
