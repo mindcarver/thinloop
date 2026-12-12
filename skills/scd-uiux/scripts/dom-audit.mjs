@@ -325,10 +325,18 @@ export function auditSnapshot(snapshot, options = {}) {
       (inputType === "submit" || inputType === "button" || inputType === "reset")
         ? el.value
         : "";
-    const role = String(el.role || "").trim().toLowerCase();
-    const allowsContent = role
-      ? INTERACTIVE_ROLES.includes(role) || ["menuitemcheckbox", "menuitemradio", "option", "treeitem"].includes(role)
-      : ["button", "a", "summary"].includes(tag);
+    // 按 token 取本规则识别的首个角色，未知角色保留原生语义。
+    let allowsContent = ["button", "a", "summary"].includes(tag);
+    for (const role of String(el.role || "").toLowerCase().split(/\s+/)) {
+      if (INTERACTIVE_ROLES.includes(role) || ["menuitemcheckbox", "menuitemradio", "option", "treeitem"].includes(role)) {
+        allowsContent = true;
+        break;
+      }
+      if (["textbox", "searchbox", "combobox", "listbox", "slider", "spinbutton", "img", "progressbar"].includes(role)) {
+        allowsContent = false;
+        break;
+      }
+    }
     const nameCandidates = [
       el.ariaLabelledByText,
       el.ariaLabel,
@@ -554,9 +562,12 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
       .map((id) => {
         const ref = doc.getElementById(id);
         if (!ref) return "";
-        // aria-labelledby 直接引用的隐藏标签仍可贡献文本。
-        if (isAriaHidden(ref) || !isStyleVisible(ref, window)) return (ref.textContent || "").trim();
-        return collectNameContent(ref);
+        // 显式自引文本框可取当前值；引用包裹标签时不能把被命名控件自身算进去。
+        return collectNameContent(ref, {
+          referenceFor: el,
+          referenceRoot: ref,
+          includeHidden: isAriaHidden(ref) || !isStyleVisible(ref, window),
+        });
       })
       .filter(Boolean)
       .join(" ");
@@ -564,7 +575,7 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
 
   function resolveFormLabel(el, doc) {
     if (el.labels && el.labels.length > 0) {
-      return Array.from(el.labels).map(collectNameContent).filter(Boolean).join(" ");
+      return Array.from(el.labels, (label) => collectNameContent(label)).filter(Boolean).join(" ");
     }
     if (el.id && doc.querySelector) {
       const escaped = el.id.replace(/["\\\\]/g, "\\\\$&");
@@ -579,16 +590,29 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
     return el.getAttribute("aria-hidden")?.toLowerCase() === "true";
   }
 
-  // 名称不包含控件的值或隐藏装饰；对比度仍独立采集可见文本。
-  function collectNameContent(el) {
-    if (isValueControl(el.tagName)) return "";
-    if (el.tagName === "IMG") return (el.getAttribute("alt") || "").trim();
+  function collectNameContent(el, context = {}) {
+    const { referenceFor, referenceRoot, includeHidden, ownContent } = context;
+    if (!includeHidden && isAriaHidden(el)) return "";
+    const style = window.getComputedStyle(el);
+    const visible = includeHidden || !isHiddenStyle(style);
+    // visibility 可由子元素恢复；display:none 与 aria-hidden 则排除整棵子树。
+    if (!visible && (!ownContent || style.display === "none")) return "";
+    if (isValueControl(el.tagName)) {
+      // 仅为 aria-labelledby 读取实时值，不读旧正文或全部选项。
+      if (!referenceFor || (el === referenceFor && el !== referenceRoot)) return "";
+      if (el.tagName === "SELECT" && el !== referenceFor) {
+        return Array.from(el.selectedOptions, (option) => option.text).join(" ").trim();
+      }
+      if (el.tagName === "TEXTAREA" || ["text", "search", "email", "url", "tel", "number"].includes(el.type)) {
+        return el.value.trim() || el.getAttribute("aria-label")?.trim() || resolveFormLabel(el, document) || el.title;
+      }
+      return "";
+    }
+    if (el.tagName === "IMG") return visible ? (el.getAttribute("alt") || "").trim() : "";
     const parts = [];
     for (const child of el.childNodes) {
-      if (child.nodeType === 3) parts.push(child.nodeValue);
-      if (child.nodeType !== 1 || isAriaHidden(child)) continue;
-      if (isHiddenStyle(window.getComputedStyle(child))) continue;
-      parts.push(collectNameContent(child));
+      if (visible && child.nodeType === 3) parts.push(child.nodeValue);
+      if (child.nodeType === 1) parts.push(collectNameContent(child, context));
     }
     return parts.join(" ").trim();
   }
@@ -647,7 +671,7 @@ export const BROWSER_AUDIT_SNIPPET = `(() => {
         type: (el.getAttribute && el.getAttribute("type")) || "",
         width: Math.round(rect.width * 100) / 100,
         height: Math.round(rect.height * 100) / 100,
-        nameFromContent: collectNameContent(el),
+        nameFromContent: collectNameContent(el, { ownContent: true }),
         alt: (el.getAttribute && el.getAttribute("alt")) || "",
         ariaLabel: (el.getAttribute && el.getAttribute("aria-label")) || "",
         ariaLabelledByText: resolveAriaLabelledBy(el, doc),

@@ -369,12 +369,18 @@ test("auditSnapshot distinguishes control names from visible text and field valu
       { tag: "summary", text: "Details" },
       { tag: "div", role: "tab", text: "Overview" },
       { tag: "button", role: "menuitemcheckbox", text: "Choice" },
+      { tag: "button", role: "button link", text: "Share" },
+      { tag: "button", role: "invalid button", text: "Send" },
+      { tag: "button", role: "invalid", text: "Native" },
+      { tag: "button", role: "presentation", text: "Print" },
+      { tag: "div", role: "invalid tab", text: "Overview" },
+      { tag: "button", role: "slider button", selector: "#slider", text: "12" },
     ],
   });
   assert.deepEqual(result.issues.map((i) => i.selector), [
-    "select", "textarea", "#field", "#icon", "#blank",
+    "select", "textarea", "#field", "#icon", "#blank", "#slider",
   ]);
-  assert.equal(result.counts.missing_accessible_name, 5);
+  assert.equal(result.counts.missing_accessible_name, 6);
 });
 
 test("auditSnapshot detects rule 6: broken_image (complete && naturalWidth === 0)", () => {
@@ -611,6 +617,58 @@ test("BROWSER_AUDIT_SNIPPET has valid syntax and runs end-to-end against a mock 
     ["missing_accessible_name", "textarea#memo"],
   ]);
   assert.equal(names.issues[0].actual.textPreview, "+");
+
+  const hidden = createMockEl({ tagName: "span", style: { visibility: "hidden" } });
+  hidden.childNodes = [createMockEl({ tagName: "b", text: "Save", style: { visibility: "visible" } })];
+  const byContent = createMockEl({ tagName: "button", id: "byContent" });
+  byContent.childNodes = [icon, hidden];
+  const display = createMockEl({ tagName: "button", id: "display" });
+  display.childNodes = [{ ...hidden, _computed: { display: "none" } }];
+  const aria = createMockEl({ tagName: "button", id: "aria" });
+  aria.childNodes = [{ ...icon, childNodes: [hidden] }];
+  const tag = createMockEl({ tagName: "span" });
+  tag.childNodes = [hidden];
+  const byLabel = createMockEl({ tagName: "input", id: "byLabel" });
+  byLabel.labels = [{ ...tag, tagName: "LABEL" }];
+  const t = createMockEl({ tagName: "textarea", id: "t", attrs: { "aria-label": "Text" }, value: "Caption" });
+  const s = createMockEl({ tagName: "select", id: "s", attrs: { "aria-label": "City" }, text: "North East", value: "e" });
+  s.selectedOptions = [{ text: "East" }];
+  const draft = createMockEl({ tagName: "textarea", id: "draft", text: "Initial", value: "Edited" });
+  const wrapper = createMockEl({ tagName: "label" });
+  wrapper.childNodes = [draft];
+  draft.labels = [wrapper];
+  const namedBy = (id, refId, tagName = "button") => createMockEl({ tagName, id, attrs: { "aria-labelledby": refId } });
+  const self = namedBy("self", "self", "select");
+  self.selectedOptions = [{ text: "North" }];
+  const selfText = namedBy("selfText", "selfText", "textarea");
+  selfText.value = "Caption";
+  const concealed = createMockEl({ tagName: "span" });
+  concealed.childNodes = [{ ...t, _computed: { display: "none" } }];
+  const targets = [
+    byContent, namedBy("byText", "t"), namedBy("byChoice", "s"),
+    createMockEl({ tagName: "button", id: "byRole", attrs: { role: "button link" }, text: "Share" }),
+    t, s, selfText, namedBy("byDraft", "draft"), namedBy("nested", "wrapper"),
+    display, aria, byLabel, namedBy("byRef", "tag", "input"), self, draft, namedBy("indirect", "concealed"),
+  ];
+  function missingNames() {
+    const result = vm.runInNewContext(BROWSER_AUDIT_SNIPPET, {
+      document: {
+        getElementById: (id) => ({ t, s, tag, draft, wrapper, self, selfText, concealed })[id],
+        querySelectorAll: (selector) => selector.includes("button") ? targets : [],
+      },
+      window: mockWindow,
+    });
+    return Array.from(result.issues, (issue) => issue.selector);
+  }
+  const unnamed = [
+    "button#display", "button#aria", "input#byLabel", "input#byRef", "select#self", "textarea#draft", "button#indirect",
+  ];
+  assert.deepEqual(missingNames(), unnamed);
+  // Use live values, not stale markup, all options or the form submission value.
+  t.value = ""; // explicit Text fallback
+  draft.value = "";
+  s.selectedOptions = [{ text: "" }];
+  assert.deepEqual(missingNames(), ["button#byChoice", "button#byDraft", "button#nested", ...unnamed]);
 });
 
 test("CLI supports --print-snippet and --snapshot stdin evaluation", () => {
