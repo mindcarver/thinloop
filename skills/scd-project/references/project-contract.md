@@ -272,6 +272,8 @@ node skills/scd-project/scripts/validate-project-graph.mjs \
 
 也可以通过标准输入传入临时快照。不得把临时快照持久化为另一个需求来源。
 
+普通查询沿用 `DONE` 优先顺序，结果未经核实不能用于开工。在同一命令加 `--execution` 做执行前检查，若 `delivery=done` 仍有 `humanGate=waiting` 或非空 `blockers`，则在标准错误中列出矛盾节点及冲突，非零退出且不输出就绪集合。其余规则、输入和输出格式不变。按实时依据修正冲突后再验证，不得为放行而清空门禁。
+
 ## 确认与实例化
 
 一次明确项目确认可以覆盖确认摘要中展示的精确 Initiative 版本和精确 Delivery Issue 契约，但不确认未具体说明的未来工作。
