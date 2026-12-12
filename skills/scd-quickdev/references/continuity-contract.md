@@ -1,22 +1,10 @@
 # QuickDev 连续性契约
 
-只有工作必须跨越当前上下文时使用本参考。
-
-## 载体优先级
-
-使用第一个适合的来源：
-
-1. 作为依据的 GitHub Issue，保存需求、验收、任务和持久交付证据；
-2. 现有架构、ADR、UX 或机器契约，保存其范围内的持久技术决策；
-3. `.scd/tasks/current.md` 只作为本地恢复后备。
-
-不得把整个 Issue、对话、源文件或命令日志复制到后备记录。只保存恢复所需增量。
+仅跨上下文时使用。依次选用 GitHub Issue（需求、验收、任务和交付证据）、已有架构/ADR/UX/机器契约、最后才用本地后备。只记恢复增量，不复制整个 Issue、对话、源文件或日志。
 
 ## 后备结构
 
-把 `assets/current-task.md` 复制到 `.scd/tasks/current.md` 并替换全部占位符。
-
-frontmatter 必须包含：
+复制 `assets/current-task.md` 到 `.scd/tasks/current.md`，替换全部占位符。必填 frontmatter：
 
 ```yaml
 managed_by: scd-quickdev
@@ -25,36 +13,17 @@ status: active
 updated_at: 2026-07-27T12:34:56+08:00
 ```
 
-允许的状态：
-
-- `active`：工作可以继续；
-- `blocked`：需要具名输入或外部条件。
-
-文档必须包含非空章节：
+限 `active`（可继续）或 `blocked`（写明缺失权限、输入或环境条件）。保留六个非空章节：
 
 - `## 结果`
 - `## 边界`
-- `## 验收条件`
-- `## 决策`
-- `## 证据`
-- `## 下一步行动`
+- `## 验收条件` 引用 Issue 验收 ID
+- `## 决策` 无则写“暂无”
+- `## 证据` 未验证须列计划或受阻检查
+- `## 下一步行动` 只写一个具体动作
 
-引用 Issue 验收标识，不复制全文。只写一个具体下一行动。没有非显然决策时写“暂无”。证据可以说明尚未验证，但必须写明计划或受阻的检查。
-
-## 生命周期
-
-- 重要实施决策、有意义证据或下一行动变化后更新记录。
-- 未完成回合结束前，让新 Agent 能够仅依赖 Issue、仓库和记录继续，无需对话转录。
-- 受阻时写明缺失权限、输入或环境条件。
-- 合并后把持久证据提升到 Issue 或拉取请求，再删除后备记录。
-- 不得自动暂存或提交临时记录；仅对 `.scd/tasks/current.md`、`.scd/cache/`、`.scd/logs/` 使用窄范围忽略规则。
+决策、证据或下一步变化时更新。未完成回合结束前，确保新 Agent 仅靠 Issue、仓库和记录即可继续。合并后先把持久证据写回 Issue 或 PR，再删后备。禁止自动暂存或提交临时记录，仅窄忽略该文件、`.scd/cache/` 和 `.scd/logs/`。
 
 ## Hook 边界
 
-内置 `PreCompact` 和 `Stop` hook 只检查标记为 `managed_by: scd-quickdev` 或 `managed_by: scd-discovery` 的 `.scd/tasks/current.md`。QuickDev 状态必须引用作为依据的 GitHub Issue。
-
-旧的 `managed_by: scd-dev-loop` 状态会被阻止并显示迁移信息，避免改名后悄悄忽略未完成工作。
-
-hook 验证结构和可恢复性。它不判断 Issue 是否正确、证据语义是否充分，也不判断普通任务是否应该创建本地状态。
-
-hook 报告记录不完整时，更新记录并让生命周期事件重新运行。hook 无法检查状态时，发出警告并开放通过。
+PreCompact 和 Stop 仅校验该文件中 scd-quickdev 或 scd-discovery 管理的结构与可恢复性。QuickDev 必须引用 GitHub Issue。旧 scd-dev-loop 阻止并提示迁移。缺项时补全并重触发，无法检查时警告并开放通过。Hook 不判断 Issue 正确性、证据语义或是否应建记录。
