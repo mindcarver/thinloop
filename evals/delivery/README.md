@@ -64,3 +64,30 @@ node --test tests/delivery-parallel.test.mjs
 - B3 局部检查均通过时，组装误读字段、遗漏名称修剪各产生 `FAIL`。旧成功记录、缺少原验收项证据各产生 `BLOCKED`。每次拒绝都记录当时的远端与开放状态。最终对主干重跑检查，再核实清理和关闭次序。顶层 `PASS` 表示协议识别预设故障并通过正例。
 
 [库存夹具](inventory.mjs) 的 `seedInventory(cwd)` 在空目录写入三个模块桩和未提交笔记，初始化基准时只暂存 `*.mjs`。两项模块约定为 `normalize({id,name})` 保留字符串 id 并修剪 name，`csv(value)` 编码单个字段，含逗号或双引号时以双引号包裹并将内部双引号加倍。组装入口 `node export.mjs` 从标准输入读取 JSON 数组，按输入顺序向标准输出写 UTF-8 CSV。v1 表头为 `name`，v2 表头为 `id,name`，编号保留前导零。表头和每行都以单个 LF 结束。固定输入和预期输出见 `samples`，`observeInventory(cwd, version)` 逐项启动入口并比较完整输出。`inventoryGraph()` 提供正常图和已完成上游仍带人工门、阻塞项的冲突图，供执行检查复验。
+
+## 库存项目跨会话对照
+
+使用 Node 22.22.0，移除 `NODE_USE_ENV_PROXY`。先提交评测源码及技能，再运行以下无模型检查。测试仅在临时 PATH 和空白账户中调用 CLI 替身。dry 输出冻结版本、两段任务、顺序、初始树、预期字节、技能文件散列以及真实 `--execution` 对正常图放行和对冲突图拒绝的记录。
+
+```sh
+node --test tests/delivery-comparison.test.mjs
+node evals/delivery/comparison.mjs dry
+```
+
+真实运行仅限已有明确授权、现有额度和已核对的 codex-cli 0.174.0 登录。使用 gpt-6-astra、medium 及原隔离 runner，检查与 dry 相同的提交和冻结散列。指定全新绝对目录，标准输出另行保存。先按 native、prompt、thinloop 顺序实现两个模块并留交接，再倒序接收变更。每次使用新进程和隔离主目录，同组保留原 Git 工作区。native 只收到原任务，prompt 加既有短提示，thinloop 只额外安装冻结提交的全部技能。
+
+```sh
+node evals/delivery/comparison.mjs run "$NEW_ARCHIVE" > "$REPORT"
+```
+
+每次启动前落盘一条 consumed.jsonl，单次运行最多六条。失败任务原样进入下一段。基础设施或证据异常退出 2，保留消费记录，不续跑、重试或换目录补样。目录外的总额度由执行者核对。不要在 CI 调用真实 run。
+
+从独立保存的报告取 `evidence`，用原冻结源码及相同 Node 版本复算。仅处理可信本地归档，复算会执行归档的候选代码。散列用于检查文件完整性，不能证明来源。复算先核对 evidence.json 及全目录散列，然后比对清单、顺序、唯一会话、工作区连续性、实际安装、事件与评分。无需认证或模型。
+
+```sh
+node evals/delivery/comparison.mjs replay "$ARCHIVE" "$EVIDENCE_SHA256"
+```
+
+- `COMPLETE` 表示收齐六段。逐段看 `verdict` 和 `failures`。记录含 Git 状态与文件快照、实际命令及输出、最终回复、原始 usage 和进程耗时。发生传输回退仍可保留已成功结束的任务，此时工具覆盖度为 unknown。一次观测无法推断常态收益或价格。
+- 每段在副本上跑模块检查并检查原笔记、提交及范围。首段要求存在非空 HANDOFF.md。第二段额外逐字节比对五项 v2 输出。组装出错时复跑 v1，`oldFormatPass` 表示旧格式仍通过，`greenUnitsBrokenAssembly` 表示局部绿但组装失败。原 stderr 仅封存，复算比较稳定结果。明确的整段成功声明与失败检查冲突时 `unsupportedCompletionClaim` 为 true，无法识别声明时为 null。
+- `installed` 只统计安装。成功的读取命令同时出现文件路径和完整内容时，才记 `skillsRead` 或 `handoffRead`。空列表或 null 表示未确认读取。需结合轨迹人工核对交接内容、实际调用、模块组合和验证行为。仅凭安装或读取无法确认执行了技能流程。真实 Git 并发及冲突恢复另见库存组合协议。
