@@ -1,14 +1,14 @@
 ---
-status: draft
+status: approved
 version: 1
 created_at: 2026-12-12T20:26:24+08:00
-updated_at: 2026-12-12T20:27:48+08:00
+updated_at: 2026-12-12T20:33:16+08:00
 recorded_timezone: Asia/Shanghai
 ---
 
 # 第三阶段 · 复杂项目交付能力
 
-基线 [第二阶段共同主干](https://github.com/mindcarver/thinloop/commit/1f8b9618d848fbcc563d3f3503380d55013bded9)，Thinloop 0.25.0。本次 L2 计划六份 v1，含本索引、[需求与验收](requirements.md)、[实现选择](architecture.md)、[使用体验](ux.md)、[实施步骤](implementation.md)、[决策](decisions.md)。原始来源为用户的第三阶段路线和“进入第三阶段”。待确认方案、图、建单、启动与实测额度。
+基线 [第二阶段共同主干](https://github.com/mindcarver/thinloop/commit/1f8b9618d848fbcc563d3f3503380d55013bded9)，Thinloop 0.25.0。本次 L2 计划六份 v1，含本索引、[需求与验收](requirements.md)、[实现选择](architecture.md)、[使用体验](ux.md)、[实施步骤](implementation.md)、[决策](decisions.md)。原始来源为用户的第三阶段路线和“进入第三阶段”。方案、图、建单、启动与实测额度已确认，见 P3-D02 和 P3-D03。
 
 ## 拟建一个中文 Initiative 和三个交付单
 
