@@ -46,7 +46,7 @@ description: "在实施前把跨越多个可独立验证交付的已确认项目
 
 ## 建模依赖 DAG
 
-仅硬因果前置条件才建立有向边；不要把共享文件冲突、偏好顺序或潜在合并冲突伪装成依赖（记为协调说明）。确认或声称就绪前，按 `references/project-contract.md` 构建快照并运行 `scripts/validate-project-graph.mjs`，拒绝重复 ID、无效引用、自依赖、重复依赖和循环，直接采用验证器输出的 READY/BLOCKED/PLANNED/DONE 分类（Node.js 不可用则标为 `UNVERIFIED`）。
+仅硬因果前置条件才建立有向边；不要把共享文件冲突、偏好顺序或潜在合并冲突伪装成依赖（记为协调说明）。确认或声称就绪前，按 `references/project-contract.md` 构建快照并运行 `scripts/validate-project-graph.mjs --execution`，拒绝重复 ID、无效引用、自依赖、重复依赖和循环，拒绝仍有人工门或阻塞的 DONE。核对实时证据后采用验证器输出的 READY/BLOCKED/PLANNED/DONE 分类（Node.js 不可用则标为 `UNVERIFIED`）。
 
 ## 评审与确认
 
