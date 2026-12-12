@@ -409,6 +409,71 @@ test("quickdev cleanup distinguishes ordinary merge from Squash-Merge-only repos
   assert.match(release, /不得擅自创建 tag 或改保护/);
 });
 
+// Read each source on its own: composeGuidance would mask a contradictory entry.
+const entry = read("skills/scd-quickdev/SKILL.md");
+const release = read("skills/scd-quickdev/references/release-contract.md");
+const audit = entry.split("## 审计整个 Issue 是否完成")[1]?.split("## 按阶段加载")[0] ?? "";
+const table = release.split("### 调用判断表")[1]?.split(/\n#/)[0] ?? "";
+const rows = table.split(/\r?\n/).filter(line => line.startsWith("|"));
+
+test("C3: the acceptance step points to the release decision table without imposing a blanket call", () => {
+  assert.doesNotMatch(audit, /。必须实际调用独立|仅当前候选独立 `PASS` 且/);
+  assert.doesNotMatch(release, /工程检查后，启动一个独立|所有必需检查和独立验收通过且/);
+  assert.match(audit, /其余.*必须实际调用独立的新上下文子 Agent/);
+  assert.match(release, /按表需要独立验收时.*必须实际调用/);
+  const link = audit.match(/\[[^\]]+\]\(([^)]+)#([^)]+)\)/);
+  assert.ok(link, "missing decision table link in the acceptance step");
+  assert.equal(path.posix.join("skills/scd-quickdev", link[1]), "skills/scd-quickdev/references/release-contract.md");
+  assert.equal(link[2], "调用判断表");
+  const exception = rows.findIndex(row => row.includes("可免除强制调用"));
+  for (const prerequisite of [/开工授权/, /更严/, /配置\/脚本逻辑/]) {
+    const index = rows.findIndex(row => prerequisite.test(row));
+    assert.ok(index >= 0 && index < exception, `${prerequisite} must precede the exception`);
+  }
+});
+
+test("C1: an authorized typo fix still needs exact scope, reasons and focused evidence", () => {
+  assert.match(table, /方案.*未获批准.*缺少开工授权.*停止/);
+  assert.match(table, /实际 diff.*不得.*后缀/);
+  const exception = rows.find(row => row.includes("可免除强制调用")) ?? "";
+  for (const condition of [/普通消费者仓库/, /L0/, /无行为改动/, /无页面/, /Issue.*免除理由/, /精确 diff 范围/, /直接聚焦验证通过.*才可免除/]) {
+    assert.match(exception, condition);
+  }
+  assert.match(entry, /方案批准.*开工授权.*即停/);
+  assert.match(audit, /仅普通仓库.*L0.*纯文本.*满足表中全部条件.*才可免调用/);
+});
+
+test("C2: scope growth invalidates the previous decision; out-of-plan work stops", () => {
+  for (const source of [entry, table]) {
+    assert.match(source, /范围扩大.*立即重判.*超出原方案.*暂停.*重确认/);
+  }
+  assert.match(table, /其他情况.*强制/);
+});
+
+// Evidence for each scenario: the entry limits the exception, while the contract
+// positively specifies the mandatory cases and the disposition of missing evidence.
+for (const [scenario, entryRule, contractRule] of [
+  ["a Markdown instruction changes behavior", /无行为.*才可免调用/, /文档指令改变行为.*强制调用/],
+  ["a comment edit includes an assertion", /无.*断言.*才可免调用/, /混入测试断言.*强制调用/],
+  ["style alone changes", /无.*样式.*才可免调用/, /仅改样式.*强制调用/],
+  ["Thinloop changes docs only", /Thinloop.*一律强制/, /仓库.*更严.*Thinloop.*纯文档.*强制/],
+  ["no verifier or evidence for a required call", /无法调用.*缺证.*`BLOCKED`/, /强制.*无法调用.*未收到结果.*缺少必需证据.*`BLOCKED`.*不得合并/],
+]) {
+  test(`C2/C3: ${scenario}`, () => {
+    assert.match(audit, entryRule, `entry: ${scenario}`);
+    assert.ok(rows.some(row => contractRule.test(row)), `release: ${scenario}`);
+  });
+}
+
+test("C3: both acceptance paths survive merge and cleanup without inventing an independent PASS", () => {
+  assert.match(audit, /独立 `PASS` 或.*免调用.*合并到 `main`/);
+  assert.match(audit, /独立验证过的版本.*免调用.*聚焦验证/);
+  assert.match(release, /必需检查.*独立.*`PASS` 或.*免调用.*合并到 `main`/);
+  assert.match(release, /远端默认分支.*免调用.*聚焦验证/);
+  assert.match(release, /免调用.*不得.*独立 `PASS`/);
+  assert.match(release, /实际调用标识.*目标版本.*返回结论.*逐项证据引用.*同一 Issue/);
+});
+
 test("quickdev release enforces Blind-First acceptance, test-review anti-patterns, and L0 docs-only exemption boundary", () => {
   const release = read("skills/scd-quickdev/references/release-contract.md");
   const independent = release.split("## 独立验收").at(-1);
