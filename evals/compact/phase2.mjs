@@ -149,6 +149,18 @@ export function archiveSlots(output) {
   equal(archives, expected, "archive slots");
   equal(relativeFiles(path.join(output, "attempts")), expected, "attempt records");
   for (const [index, name] of archives.entries()) equal(readJson(path.join(output, "attempts", name)), slots[index], "reserved slot");
+  equal(fs.readFileSync(path.join(output, "consumed.txt"), "utf8"), expected.map(name => name + "\n").join(""), "consumed slots");
+  for (const report of ["comparison.json", "reviewed.json"]) {
+    const file = path.join(output, report);
+    if (!fs.existsSync(file)) continue;
+    const { rows } = readJson(file);
+    if (!Array.isArray(rows) || rows.length > archives.length) throw new Error("inconsistent report prefix");
+    for (const [index, { pair, repeat, caseId, order, condition, id }] of rows.entries()) {
+      equal({ pair, repeat, caseId, order, condition }, slots[index], "report prefix slot");
+      const result = readJson(path.join(output, archives[index], "results", `${pair}-${condition}.json`));
+      equal(id, result.id, "report prefix subject");
+    }
+  }
   return archives;
 }
 
@@ -164,6 +176,7 @@ export async function phase2({ candidateRef, dry = true, output, pairs, report =
       if (pairs !== 1 || relativeFiles(output).length) throw new Error("first pair requires empty archive");
       fs.mkdirSync(output, { recursive: true });
       fs.writeFileSync(manifest, JSON.stringify(frozen, null, 2), { flag: "wx" });
+      fs.writeFileSync(path.join(output, "consumed.txt"), "", { flag: "wx" });
     }
   }
   equal(readJson(manifest), frozen, "manifest");
@@ -180,6 +193,7 @@ export async function phase2({ candidateRef, dry = true, output, pairs, report =
       const redactor = createRedactor({ auth: readJson(authFile), userProfile: os.homedir() });
       fs.mkdirSync(path.join(output, "attempts"), { recursive: true });
       fs.writeFileSync(path.join(output, "attempts", path.basename(dir)), JSON.stringify(slot), { flag: "wx" });
+      fs.appendFileSync(path.join(output, "consumed.txt"), path.basename(dir) + "\n", { flush: true });
       fs.mkdirSync(dir);
       const protocol = { scoringVersion: frozen.scoringVersion, check(baseline, identity, home) {
         const expected = frozen.identities[slot.condition];

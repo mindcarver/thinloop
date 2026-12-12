@@ -133,7 +133,11 @@ test("A1: losing a middle slot or the last trial must not replenish the run budg
   writeJson(record, { ...schedule()[0], condition: "candidate" });
   assert.throws(() => archiveSlots(output), /reserved slot/);
   writeJson(record, { ...schedule()[0], condition: "baseline" });
+  fs.writeFileSync(path.join(output, "consumed.txt"), "00\n");
   assert.deepEqual(archiveSlots(output), ["00"]);
+  fs.unlinkSync(record);
+  fs.rmdirSync(path.join(output, "00"));
+  assert.throws(() => archiveSlots(output), /consumed slots/);
 });
 
 test("A3: only reviewed successful redundant events count, incomplete traces stay unknown", () => {
@@ -202,4 +206,26 @@ test("A1: replay requires the complete ordered inventory and every mandatory art
   writeJson(file, seal);
   fs.appendFileSync(path.join(dir, "observations/sample.json"), " ");
   assert.throws(check, /evidence inventory/);
+});
+
+test("A1: both existing reports must be prefixes of the same retained trials before resume or report", t => {
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), "phase-two-prefix-"));
+  t.after(() => fs.rmSync(output, { recursive: true, force: true }));
+  const pair = schedule()[0];
+  const rows = pair.order.map((condition, i) => ({ ...pair, condition, id: "subject-" + i }));
+  for (const [index, row] of rows.entries()) {
+    writeJson(path.join(output, "attempts", "0" + index), { ...pair, condition: row.condition });
+    writeJson(path.join(output, "0" + index, "results", "0-" + row.condition + ".json"), row);
+  }
+  fs.writeFileSync(path.join(output, "consumed.txt"), "00\n01\n");
+  for (const name of ["comparison.json", "reviewed.json"]) {
+    const report = path.join(output, name);
+    writeJson(report, { rows: rows.slice(0, 1) });
+    assert.deepEqual(archiveSlots(output), ["00", "01"]);
+    for (const changed of [[...rows, ...rows], [{ ...rows[0], id: "wrong" }], rows.toReversed()]) {
+      writeJson(report, { rows: changed });
+      assert.throws(() => archiveSlots(output), /report prefix/);
+    }
+    writeJson(report, { rows });
+  }
 });
