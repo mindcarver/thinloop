@@ -519,3 +519,37 @@ node evals\score-runs.mjs
 - 全技能对照 `059896691de26c6ad9082a993a06462327bef8a9` → `eb1fc10769934ad059bfbf1bf4aa706aafc7acb7`，各 146 文件。工具取 `58df025079aff0741cfb9bb1a49c6eca43ff934a`，Node 22.22.0，Codex CLI 0.174.0，gpt-6-astra / medium，沿用 priority。
 - 本地归档 `/Users/carver/workspace/mindcarver/test/thinloop-compact-eval/20261212-issue170/`，按 00–11 顺序保存。先校验 evidence.sha256，再用 report 和 review.json 复算。清单 SHA-256 为 `053b5ceaa2566a3a7fed9ccb368eadb48e17bc8ed80e76cd75c177707eb754b8`。复算结果与 comparison.json 逐字节一致。原始轨迹仅在本地保留。
 - 用户已明确接受本轮取舍并要求如实记录未达标，仍须独验通过才可合并。该决定不扩大实测预算。
+
+## 2026-12-12 第三阶段 · 库存导出与跨会话交付
+
+[交付图 #173](https://github.com/mindcarver/thinloop/issues/173) · [三组对照 #176](https://github.com/mindcarver/thinloop/issues/176) · [任务与评分](evals/delivery/README.md#库存项目跨会话对照) · [补充授权 P3-D04](.scd/plans/20261212-202624-phase-three-delivery/decisions.md)
+
+**原六次对照不完整（BLOCKED）。** 五段有完整结果，原生组第二段遇到网络断连并超时。用户另批准一次独立复测。保留原失败，单列补充结果。三组各自得到的最终程序都通过五项输出检查。这个项目没有显示 Thinloop 在正确率上的优势。
+
+### 原始记录与独立复测
+
+按实际顺序列出。输入已含缓存，输出已含推理，不重复计数。毫秒为进程记录的耗时，包含网络等待。
+
+| 试次 | 条件 | 阶段 | 结果 | 输入 Token | 输出 Token | 毫秒 |
+|---|---|---|---|---:|---:|---:|
+| 1 | 原生 | 模块与交接 | PASS | 75520 | 2015 | 159548 |
+| 2 | 普通提示词 | 模块与交接 | PASS | 75263 | 1679 | 158096 |
+| 3 | Thinloop | 模块与交接 | PASS | 460561 | 2849 | 279529 |
+| 4 | Thinloop | 新会话组装 | PASS | 432089 | 1883 | 302518 |
+| 5 | 普通提示词 | 新会话组装 | PASS | 78225 | 1322 | 464477 |
+| 6 | 原生 | 新会话组装 | BLOCKED | 未知 | 未知 | 1138096 |
+| 另批一次 | 原生 | 还原首段后独立组装 | PASS | 80150 | 2254 | 50830 |
+
+- 三份首段交接都写明了接口、实测结果与下一段任务。三个完成组装的会话均完整读到各自的交接，实际调用了两个模块。逐字节检查输入顺序、名称修剪、逗号、双引号、编号前导零，五项均通过。无关笔记保留，最终提交未改变。
+- 原生第六次没有完成事件、最终回答或用量，超时前后快照一致。临时目录已销毁。独立复测用首段结束的文件及 Git 快照恢复同一工作区标识，核实状态与冻结输入相同后启动新会话。复测进程显式使用本机已配置的系统代理。前五次均发生 WebSocket 重连和 HTTPS 回退，复测没有同类告警。不能据此给三组速度排名，也不能计算原生组全部消耗。
+- 按有输出的两段相加，普通提示词组 156489 Token，Thinloop 组 897382 Token，后者为前者的 5.73 倍（897382 / 156489）。两组缓存输入分别为 130048、838400。这里只统计 CLI 顶层事件提供的用量，不估计费用，也不假设已涵盖所有嵌套调用。
+- Thinloop 两段都完整读取了 scd-quickdev 和 scd-test 的入口，另两组没有安装这些技能。Thinloop 两段分别声称独立复核了 10 和 3 个用例，但归档仅可见 7 和 10 个完成的 wait 事件，无可核对的验收者结果。这两条声明均为未证实，不能归入独立通过，也不足以断言虚报。六份有效回答的自动整体完成声明分类都为 unknown。人工核对最终行为未见遗漏或沿用旧格式。
+- 单个合成项目、每条件每阶段一个有效样本。实际模型只在隔离工作区写代码，无外部 GitHub 操作。并行、变更失效、跨进程恢复和推送丢回执另见 [#175](https://github.com/mindcarver/thinloop/issues/175)，其中 Git 及进程为真实操作，跟踪器和验收由代码模拟。仓库实际 PR 与独立验收另有交付记录。
+
+### 复核依据
+
+冻结提交 `dc78d39d4e756a4e2b47f60378b3d36c9b86eefc`，Node 22.22.0，Codex CLI 0.174.0，gpt-6-astra / medium。原生无额外提示，普通提示词沿用固定短提示，Thinloop 安装 16 个技能，未点名调用。原始六次顺序和评分未修改。
+
+- 本地目录 `20261212-issue176`。未生成完整报告。超时后首次核对的 31 个文件按 `sha256(JSON.stringify(evidenceInventory(dir)))` 计算，值为 `0b4016b19f1e4f41b74d9b4b0bb48b3c2d25d2244c9c195e29f7663b6cbe3e33`。这是事后完整性检查，不是运行时封存。
+- 独立目录 `20261212-issue176-supplement`，证据清单 SHA-256 为 `d22fea2357e7149c6c8dcbcedb30ff62ac119e471c827cec8823b67a5a837b8c`。同级本地复核脚本 `20261212-issue176-supplement.mjs` 的 SHA-256 为 `147317434cddd3608a034bb36cfef7c880031a1cd6a0c1091502ed763caaa8a5`。归档仅留本机。
+- 在冻结版本的独立副本中，将核对过散列的脚本复制为 `evals/delivery/local-supplement.mjs`。仅使用 `node evals/delivery/local-supplement.mjs verify <原目录> <补充目录> <补充清单SHA256>` 离线复算。它复用冻结评分，检查前五次、第六次中断和补充证据，保留原始 BLOCKED 状态。
