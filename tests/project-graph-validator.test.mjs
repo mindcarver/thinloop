@@ -340,3 +340,45 @@ test("A1: execution preserves structural checks and rejects malformed arguments"
     assert.equal(result.stdout, "");
   }
 });
+
+test("A1: host skill directory symlink preserves CLI and module entry points", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "scd-linked-skill-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const skills = path.join(home, ".codex", "skills");
+  fs.mkdirSync(skills, { recursive: true });
+  fs.symlinkSync(
+    path.join(root, "skills", "scd-project"),
+    path.join(skills, "scd-project"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  const entry = "./.codex/skills/scd-project/scripts/validate-project-graph.mjs";
+  const options = { cwd: home, encoding: "utf8" };
+
+  await t.test("valid execution emits the actual graph", () => {
+    const snapshot = graph([upstream, downstream]);
+    const result = spawnSync(process.execPath, [entry, "--execution"], {
+      ...options, input: JSON.stringify(snapshot),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /"ready"/);
+    assert.deepEqual(JSON.parse(result.stdout), validateProjectGraph(snapshot));
+  });
+
+  await t.test("conflicting DONE fails via --file", () => {
+    const snapshot = graph([{ ...upstream, humanGate: "waiting" }, downstream]);
+    fs.writeFileSync(path.join(home, "graph.json"), JSON.stringify(snapshot));
+    const result = spawnSync(process.execPath, [entry, "--execution", "--file", "graph.json"], options);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /source.*humanGate.*waiting/);
+  });
+
+  await t.test("import from stdin does not run the CLI", () => {
+    const result = spawnSync(process.execPath, ["--input-type=module", "-"], {
+      ...options, input: `import { validateProjectGraph } from "${entry}"; process.stdout.write(typeof validateProjectGraph);`,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "function");
+    assert.equal(result.stderr, "");
+  });
+});
