@@ -354,6 +354,35 @@ test("auditSnapshot detects rule 5: missing_accessible_name for informative imag
   );
 });
 
+test("auditSnapshot distinguishes control names from visible text and field values", () => {
+  const result = auditSnapshot({
+    interactiveElements: [
+      { tag: "select", text: "Beijing", value: "Beijing" },
+      { tag: "textarea", text: "Draft" },
+      { tag: "input", selector: "#field", type: "text", text: "Draft", alt: "Not a label" },
+      { tag: "button", selector: "#icon", text: "+", nameFromContent: "" },
+      { tag: "button", selector: "#mixed", text: "+ Save", nameFromContent: "Save" },
+      { tag: "input", type: "image", alt: "Submit" },
+      { tag: "input", type: "image", selector: "#blank", alt: "  ", value: "Submit" },
+      { tag: "select", labelText: "City" },
+      { tag: "textarea", ariaLabelledByText: "Description" },
+      { tag: "summary", text: "Details" },
+      { tag: "div", role: "tab", text: "Overview" },
+      { tag: "button", role: "menuitemcheckbox", text: "Choice" },
+      { tag: "button", role: "button link", text: "Share" },
+      { tag: "button", role: "invalid button", text: "Send" },
+      { tag: "button", role: "invalid", text: "Native" },
+      { tag: "button", role: "presentation", text: "Print" },
+      { tag: "div", role: "invalid tab", text: "Overview" },
+      { tag: "button", role: "slider button", selector: "#slider", text: "12" },
+    ],
+  });
+  assert.deepEqual(result.issues.map((i) => i.selector), [
+    "select", "textarea", "#field", "#icon", "#blank", "#slider",
+  ]);
+  assert.equal(result.counts.missing_accessible_name, 6);
+});
+
 test("auditSnapshot detects rule 6: broken_image (complete && naturalWidth === 0)", () => {
   const snap = makeCleanSnapshot();
   snap.images.push(
@@ -535,6 +564,148 @@ test("BROWSER_AUDIT_SNIPPET has valid syntax and runs end-to-end against a mock 
   for (const rule of AUDIT_RULES) {
     assert.ok(audited.counts[rule] >= 1, `expected browser snippet to detect ${rule}`);
   }
+
+  // The same visible '+' must still be checked for contrast, not used as a name.
+  const icon = createMockEl({
+    tagName: "span", id: "plus", attrs: { "aria-hidden": "true" }, text: "+",
+    style: { color: "#aaa" },
+  });
+  const iconButton = createMockEl({ tagName: "button", id: "icon", text: "+" });
+  iconButton.childNodes = [icon];
+  const mixed = createMockEl({ tagName: "button", id: "mixed", text: "Save" });
+  mixed.childNodes.unshift(icon);
+  const labelled = createMockEl({ tagName: "select", id: "labelled", text: "Beijing" });
+  labelled.labels = [createMockEl({ tagName: "label", text: "Destination" })];
+  const wrapped = createMockEl({ tagName: "select", id: "wrapped", text: "Beijing" });
+  const emptyLabel = createMockEl({ tagName: "label", text: "Beijing" });
+  emptyLabel.childNodes = [wrapped];
+  wrapped.labels = [emptyLabel];
+  const upper = createMockEl({ tagName: "button", id: "upper", text: "+" });
+  upper.childNodes = [createMockEl({ tagName: "span", attrs: { "aria-hidden": "TRUE" }, text: "+" })];
+  const ref = createMockEl({ tagName: "span", text: "Confirm", style: { display: "none" } });
+  ref.childNodes = [createMockEl({ tagName: "span", text: "Confirm", style: { display: "none" } })];
+  const controls = [
+    upper,
+    createMockEl({ tagName: "button", id: "referenced", attrs: { "aria-labelledby": "ref" } }),
+    createMockEl({ tagName: "select", id: "options", text: "Beijing" }),
+    wrapped,
+    iconButton, mixed, labelled,
+    createMockEl({ tagName: "input", attrs: { type: "image", alt: "Submit" } }),
+    createMockEl({ tagName: "select", attrs: { "aria-label": "City" } }),
+    createMockEl({ tagName: "button", attrs: { "aria-label": "Add" } }),
+    createMockEl({ tagName: "input", id: "field", value: "Draft" }),
+    createMockEl({ tagName: "textarea", id: "memo", text: "Draft" }),
+    createMockEl({ tagName: "input", attrs: { "aria-labelledby": "title" } }),
+  ];
+  const names = vm.runInNewContext(BROWSER_AUDIT_SNIPPET, {
+    document: {
+      getElementById: (id) => ({ title: h1El, ref })[id],
+      querySelectorAll: (s) => {
+        if (s === "*") return [...controls, icon];
+        return s.includes("button") ? controls : [];
+      },
+    },
+    window: mockWindow,
+  });
+  assert.deepEqual(Array.from(names.issues, (i) => [i.rule, i.selector]), [
+    ["low_contrast", "span#plus"],
+    ["missing_accessible_name", "button#upper"],
+    ["missing_accessible_name", "select#options"],
+    ["missing_accessible_name", "select#wrapped"],
+    ["missing_accessible_name", "button#icon"],
+    ["missing_accessible_name", "input#field"],
+    ["missing_accessible_name", "textarea#memo"],
+  ]);
+  assert.equal(names.issues[0].actual.textPreview, "+");
+
+  const hidden = createMockEl({ tagName: "span", style: { visibility: "hidden" } });
+  hidden.childNodes = [createMockEl({ tagName: "b", text: "Save", style: { visibility: "visible" } })];
+  const byContent = createMockEl({ tagName: "button", id: "byContent" });
+  byContent.childNodes = [icon, hidden];
+  const display = createMockEl({ tagName: "button", id: "display" });
+  display.childNodes = [{ ...hidden, _computed: { display: "none" } }];
+  const aria = createMockEl({ tagName: "button", id: "aria" });
+  aria.childNodes = [{ ...icon, childNodes: [hidden] }];
+  const tag = createMockEl({ tagName: "span" });
+  tag.childNodes = [hidden];
+  const byLabel = createMockEl({ tagName: "input", id: "byLabel" });
+  byLabel.labels = [{ ...tag, tagName: "LABEL" }];
+  const t = createMockEl({ tagName: "textarea", id: "t", attrs: { "aria-label": "Text" }, value: "Caption" });
+  const s = createMockEl({ tagName: "select", id: "s", attrs: { "aria-label": "City" }, text: "North East", value: "e" });
+  s.selectedOptions = [{ text: "East" }];
+  const draft = createMockEl({ tagName: "textarea", id: "draft", text: "Initial", value: "Edited" });
+  const wrapper = createMockEl({ tagName: "label" });
+  wrapper.childNodes = [draft];
+  draft.labels = [wrapper];
+  const namedBy = (id, refId, tagName = "button") => createMockEl({ tagName, id, attrs: { "aria-labelledby": refId } });
+  const self = namedBy("self", "self", "select");
+  self.selectedOptions = [{ text: "North" }];
+  const selfText = namedBy("selfText", "selfText", "textarea");
+  selfText.value = "Caption";
+  const concealed = createMockEl({ tagName: "span" });
+  concealed.childNodes = [{ ...t, _computed: { display: "none" } }];
+  const targets = [
+    byContent, namedBy("byText", "t"), namedBy("byChoice", "s"),
+    createMockEl({ tagName: "button", id: "byRole", attrs: { role: "button link" }, text: "Share" }),
+    t, s, selfText, namedBy("byDraft", "draft"), namedBy("nested", "wrapper"),
+    display, aria, byLabel, namedBy("byRef", "tag", "input"), self, draft, namedBy("indirect", "concealed"),
+  ];
+  function missingNames() {
+    const result = vm.runInNewContext(BROWSER_AUDIT_SNIPPET, {
+      document: {
+        getElementById: (id) => ({ t, s, tag, draft, wrapper, self, selfText, concealed })[id],
+        querySelectorAll: (selector) => selector.includes("button") ? targets : [],
+      },
+      window: mockWindow,
+    });
+    return Array.from(result.issues, (issue) => issue.selector);
+  }
+  const unnamed = [
+    "button#display", "button#aria", "input#byLabel", "input#byRef", "select#self", "textarea#draft", "button#indirect",
+  ];
+  assert.deepEqual(missingNames(), unnamed);
+  // Use live values, not stale markup, all options or the form submission value.
+  t.value = ""; // explicit Text fallback
+  draft.value = "";
+  s.selectedOptions = [{ text: "" }];
+  assert.deepEqual(missingNames(), ["button#byChoice", "button#byDraft", "button#nested", ...unnamed]);
+
+  // An explicitly named descendant can label a control even when its only text is decorative.
+  const user = createMockEl({ tagName: "input", id: "user" });
+  const country = namedBy("country", "flag", "select");
+  const add = createMockEl({ tagName: "button", id: "add" });
+  const hint = createMockEl({ tagName: "textarea", text: "Old", attrs: { placeholder: "Hint" } });
+  const loop = namedBy("loop", "loop", "span");
+  function iconNames(attrs, tagName = "span") {
+    const symbol = (name) => {
+      const element = createMockEl({ tagName, attrs: attrs(name) });
+      element.childNodes = [icon];
+      return element;
+    };
+    const flag = symbol("Country");
+    user.labels = [{ ...createMockEl({ tagName: "label" }), childNodes: [symbol("User")] }];
+    add.childNodes = [symbol("Add")];
+    const list = [user, country, add, namedBy("byHint", "hint"), namedBy("byLoop", "loop")];
+    const result = vm.runInNewContext(BROWSER_AUDIT_SNIPPET, {
+      document: {
+        getElementById: (id) => ({ flag, hint, loop, ref, add })[id],
+        querySelectorAll: (selector) => selector.includes("button") ? list : [],
+      },
+      window: mockWindow,
+    });
+    return Array.from(result.issues, (issue) => issue.selector);
+  }
+  const allMissing = ["input#user", "select#country", "button#add", "button#byLoop"];
+  assert.deepEqual(iconNames((name) => ({ role: "img", "aria-label": name })), ["button#byLoop"]);
+  assert.deepEqual(iconNames(() => ({ role: "img" })), allMissing);
+  assert.deepEqual(iconNames(() => ({ role: "img", "aria-label": " " })), allMissing);
+  assert.deepEqual(iconNames((name) => ({ "aria-label": name })), ["button#byLoop"]);
+  assert.deepEqual(iconNames((name) => ({ "aria-label": name }), "svg"), ["button#byLoop"]);
+  assert.deepEqual(iconNames(() => ({ role: "img", "aria-labelledby": "ref" })), ["select#country", "button#byLoop"]);
+  assert.deepEqual(iconNames(() => ({ role: "img", "aria-labelledby": "add" })), allMissing);
+  assert.deepEqual(iconNames((name) => ({ "aria-hidden": "true", "aria-label": name })), [
+    "input#user", "button#add", "button#byLoop",
+  ]);
 });
 
 test("CLI supports --print-snippet and --snapshot stdin evaluation", () => {
