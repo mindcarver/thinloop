@@ -540,3 +540,28 @@ test("B3: delegate by reference, reject stale targets before blind acceptance", 
   assert.match(blind, /亲读.*原始要求.*批准.*实时 Issue.*完整差异/);
   assert.match(blind, /base.*head.*SHA.*缺失.*漂移.*补证.*BLOCKED/);
 });
+
+test("K1: reducing cost cannot replace required independent acceptance", () => {
+  assert.match(audit, /同一候选.*一名.*验收者/);
+  assert.match(audit, /等待.*自述.*不能.*PASS/);
+  assert.match(audit, /无结果或缺证.*BLOCKED/);
+  assert.match(release, /候选.*变化.*重验/);
+});
+
+test("K2: keep one pending review, avoid polling and surface new evidence", () => {
+  assert.match(audit, /完成通知.*可中断.*长等待/);
+  assert.match(audit, /超时.*不.*重复委派.*不.*短轮询/);
+  assert.match(release, /等待期间.*独立.*检查/);
+  assert.match(release, /新消息.*阻塞.*及时处理/);
+  assert.match(release, /验收者.*不得.*递归委派/);
+});
+
+test("K3: the two #176 QuickDev reads stay at least 25% below 39,880 UTF-8 bytes", () => {
+  const common = [
+    "scd-quickdev/SKILL.md", "scd-quickdev/references/step-communication.md",
+    "scd-quickdev/references/engineering-practice.md", "scd-test/SKILL.md",
+  ];
+  const files = [...common, ...common, "scd-quickdev/references/continuity-contract.md"];
+  const bytes = files.reduce((sum, file) => sum + Buffer.byteLength(read("skills/" + file)), 0);
+  assert.ok(bytes <= 29_910, `two-stage material: ${bytes} bytes exceeds 29,910`);
+});
