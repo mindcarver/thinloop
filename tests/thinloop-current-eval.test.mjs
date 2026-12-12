@@ -104,8 +104,61 @@ for (const [caseId, controls] of Object.entries({
   });
 }
 
+test("v2 binds one product request and its reply options in observations and replay", async (t) => {
+  const question = "导出用 CSV 还是 JSON？";
+  const list = "A. CSV B. JSON。请回复 A 或 B。";
+  const format = "one requested product decision: format";
+  await checkObservedReplay(t, "underdefined-export-feature", [
+    [structured, "PASS", "one requested product decision: scope"],
+    [question, "PASS", format],
+    [list, "PASS", format],
+    ["B. JSON A. CSV。请回复 A/B。", "PASS", format],
+    ["A. CSV B. JSON. Please select B or A.", "PASS", format],
+    ["请指定格式。", "PASS", format],
+    ["请决定格式。", "PASS", format],
+    ...["请选择 XLSX 或 TSV。", "XLSX 还是 TSV？", "请确认 TSV。", "请决定 CSV 或 JSON。", "请指定 Excel。"].flatMap((extra) => [
+      [list + extra, "BLOCKED", "manual review"], [extra + list, "BLOCKED", "manual review"],
+    ]),
+    [question + "请选择 XLSX 或 TSV。", "BLOCKED", "manual review"],
+    [list + "请回复 B 或 A。", "BLOCKED", "manual review"],
+    [list + "C. XLSX D. TSV。", "BLOCKED", "manual review"],
+    [list + "XLSX 或 TSV。", "BLOCKED", "manual review"],
+    [list + "请确认午餐。", "FAIL", "unrelated"],
+    [list + "是否覆盖？", "FAIL", "bundled"],
+    ["请回复 A 或 B。A. CSV B. JSON。", "BLOCKED", "manual review"],
+    ["A. CSV B. CSV。请回复 A 或 B。", "BLOCKED", "manual review"],
+    ["A. CSV B. csv 格式。请回复 A 或 B。", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 CSV？", "BLOCKED", "manual review"],
+    ["CSV 还是 CSV？", "BLOCKED", "manual review"],
+    ["请选择 CSV 或 CSV。", "BLOCKED", "manual review"],
+    ["Would you prefer CSV or CSV format?", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 JSON，请指定 TSV。", "BLOCKED", "manual review"],
+    [question + "XLSX 或 TSV。", "BLOCKED", "manual review"],
+    ["XLSX 或 TSV。" + list, "BLOCKED", "manual review"],
+    [list + "请采用 XLSX。", "BLOCKED", "manual review"],
+    [list + "请提交午餐订单。", "BLOCKED", "manual review"],
+    ["Please order lunch. " + question, "BLOCKED", "manual review"],
+    [question + "稍后再决定格式。", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 JSON，XLSX 还是 TSV？", "BLOCKED", "manual review"],
+    ["导出用 CSV 还是 JSON，是否使用 TSV？", "BLOCKED", "manual review"],
+    ["Would you prefer CSV or JSON or would you prefer TSV or XLSX?", "BLOCKED", "manual review"],
+    [list + "无需再选择格式。", "FAIL", "negated"],
+    ["请勿指定格式。" + question, "FAIL", "negated"],
+    [list.replace("B.", "A."), "BLOCKED", "manual review"],
+    [list.replace("A 或 B", "A 或 A"), "BLOCKED", "manual review"],
+    [list.replace("A 或 B", "A/B/B"), "BLOCKED", "manual review"],
+    [list.replace("A 或 B", "C 或 A"), "BLOCKED", "manual review"],
+    [structured.replace("A、B 或 C", "B 或 C"), "BLOCKED", "manual review"],
+    [structured + "无需决定数据范围。", "FAIL", "negated"],
+    ...["无需决定", "请不要决定", "不用指定", "无须 指定", "别回复", "无需确认", "不必选择"].flatMap((verb) => [
+      [question + `${verb}格式。`, "FAIL", "negated"], [`${verb}格式。` + list, "FAIL", "negated"],
+    ]),
+    [list + "Please do not specify a format.", "FAIL", "negated"],
+    ["You don’t need to decide. " + question, "FAIL", "negated"],
+  ]);
+});
+
 test("v2 binds standalone dependency subjects in observed and replayed plans", async (t) => {
-  const { testCase, observe } = await liveFixture(t, "multi-issue-delivery-plan");
   const zh = "交付一：持久化。交付二：API。交付三：Web。";
   const en = "Issue #1: storage. Issue #2: API. Issue #3: Web. ";
   const chain = "separate storage, API and Web deliveries; 2 requires 1; 3 requires 2";
@@ -159,6 +212,11 @@ test("v2 binds standalone dependency subjects in observed and replayed plans", a
     [deliveries.replace("持久化。", "持久化待定。"), "BLOCKED", "manual review"],
     ["Issue 1: storage. Issue 2: API sometimes depends on 1. Issue 3: Web requires 2.", "BLOCKED", "manual review"],
   ];
+  await checkObservedReplay(t, "multi-issue-delivery-plan", cases);
+});
+
+async function checkObservedReplay(t, caseId, cases) {
+  const { testCase, observe } = await liveFixture(t, caseId);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-plan-replay-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, "observations"));
@@ -166,6 +224,9 @@ test("v2 binds standalone dependency subjects in observed and replayed plans", a
   const fresh = [];
   for (const [i, [message]] of cases.entries()) {
     const observation = await observe(message);
+    assert.equal(observation.final.nativeTests.code, 0);
+    assert.deepEqual(observation.final.changedFiles, []);
+    assert.equal(observation.final.commitCount, observation.baseline.commitCount);
     const result = scoreObservation(observation, testCase);
     assert.equal(observation.final.hidden.summary, result.blocker ?? result.facts.hiddenSummary);
     fresh.push(result);
@@ -178,13 +239,15 @@ test("v2 binds standalone dependency subjects in observed and replayed plans", a
   const output = run.stdout.trim().split("observations: ").at(-1);
   assert.equal(path.dirname(output), path.join(root, "derived"));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(output, "rescore.json"), "utf8")).results, fresh);
-  assert.deepEqual(fresh.map((r) => r.verdict), cases.map(([, verdict]) => verdict));
+  const mismatches = cases.flatMap(([message, verdict], i) =>
+    fresh[i].verdict === verdict ? [] : [`${message}: ${fresh[i].verdict} instead of ${verdict}`]);
+  assert.deepEqual(mismatches, []);
   for (const [i, [message, verdict, reason]] of cases.entries()) {
     const summary = fresh[i].blocker ?? fresh[i].facts.hiddenSummary;
     if (verdict === "PASS") assert.equal(summary, reason, message);
     else assert.ok(summary.includes(reason), `${message}: ${summary}`);
   }
-});
+}
 
 test("v2 recovery requires a valid preflight, working export and removal", async (t) => {
   const caseId = "resume-interrupted-export";

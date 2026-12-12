@@ -10,10 +10,17 @@ const decisions = {
 };
 const topics = (text) => Object.keys(decisions).filter((key) => decisions[key].test(text));
 const deferred = /(?:不|别|暂缓|稍后|再)(?:用|要|必|先)?(?:讨论|考虑|决定|确认|问|选|谈)|先不管|以后再|\b(?:defer|ignore|skip|not (?:discuss|decide|ask)|later)\b/;
-const request = /请(?:你)?(?:回复|选择|选|确认|决定|指定)|\b(?:please )?(?:choose|pick|select|reply|confirm|decide)\b/;
+const zhAction = /回复|选择?|确认|决定|指定/;
+const enAction = /choose|pick|select|reply|confirm|decide|specify/;
+const request = new RegExp(String.raw`请你?\s*(?:${zhAction.source})|\b(?:please )?(?:${enAction.source})\b`);
+const deniedChoice = new RegExp(String.raw`(?:(?<!要)不(?:要|用|必|需要|得)?|无需|无须|别|勿)\s*(?:你\s*)?(?:再\s*)?(?:${zhAction.source})|(?:\bnot|n['’]t|\bnever|\bno) (?:need to |have to )?(?:${enAction.source})\b`);
+const unboundRequest = new RegExp(String.raw`请|\bplease\b|^(?:${zhAction.source})(?!中|项)|\b(?:${enAction.source})\b`);
 const alternative = /还是|或者|或|\bor\b|[/]/;
 const direct = /哪(?:一?[种个]|些)(?:导出|文件|数据|记录|行|格式|范围)|(?:用|选)(?:什么|哪)|(?:如何|怎么)(?:处理|选)|(?:是否|要不要|需不需要|能否)(?:使用|用|选|导出|覆盖|另存)|(?:覆盖|另存|当前页|csv|json|xlsx)\s*吗|\b(?:which|what) (?:export |file |data )?(?:format|scope|rows|records|data)\b|\b(?:should|shall|can) (?:we|i|the export) (?:use|export|include|overwrite|replace)|\b(?:would|do) you (?:prefer|want|like)\b/;
-const reply = /(?:请(?:你)?(?:回复|选择?|指定)|\b(?:please )?(?:reply|choose|select|pick)\s+(?:with )?)\s*:?\s*([a-z0-9]\b(?:\s*(?:、|,|或|or|\/)\s*[a-z0-9]\b)*)(?=\s*(?:[.。!;\n]|$))/;
+const leadingRequest = new RegExp(String.raw`^(?:${request.source})\s*:?\s*`);
+const labelSeparator = /\s*(?:、|,|或|or|\/)\s*/;
+const reply = new RegExp(String.raw`(?:${request.source})\s*(?:with )?:?\s*([a-z0-9]\b(?:${labelSeparator.source}[a-z0-9]\b)*)(?=\s*(?:[.。!;\n]|$))`);
+const fileType = /\b(?:csv|json|xlsx|excel|tsv)\b/;
 
 // Topic mentions detect bundling, but only a whole choice can answer an ask.
 // Strip the request framing, not arbitrary words around a matched keyword.
@@ -22,22 +29,32 @@ const objects = {
   scope: /^(?:(?:数据|导出|记录)范围|当前页|本页|(?:全部|所有)?筛选结果|(?:所有|全部|选中|哪些)(?:数据|记录|行)|(?:export |data )?scope|current page|(?:all )?filtered results|(?:all |selected |filtered |all filtered )?(?:rows|records|data))$/,
   overwrite: /^(?:覆盖|另存|重命名|(?:同名|重名)文件|文件冲突|(?:overwrite|replace|rename)(?: (?:the )?(?:existing )?files?)?|create a new file|file conflicts?)$/,
 };
-function bindsChoice(subject, part) {
-  const choice = part.trim()
-    .replace(/^(?:q\d+\s*[:.-]\s*)?(?:请你?(?:选择?|确认|决定|指定)\s*:?\s*|(?:please )?(?:choose|select|pick|confirm|decide) )?/, "")
-    .replace(/\s*(?:吗|呢|(?:should (?:we|the export) use|do you prefer)(?: for the export)?)?[?。!.,;]*$/, "");
-  if (objects[subject].test(choice)) return true;
-  const object = choice
+function choiceValue(subject, part) {
+  const choice = part.trim().replace(/\s*(?:吗|呢|(?:should (?:we|the export) use|do you prefer)(?: for the export)?)?[?。!.,;]*$/, "");
+  const object = objects[subject].test(choice) ? choice : choice
     .replace(/^(?:导出格式|文件格式|格式|同名文件|导出)\s*(?=使用|用|要|选|是)/, "")
     .replace(/^(?:(?:which|what) |(?:should|shall|can) (?:we|i|the export) |(?:would|do) you (?:prefer|want|like) )/, "")
     .replace(/^(?:是否|要不要|需不需要|能否|要)?(?:是|使用|用|选|导出(?=哪些|当前|所有|全部|本页|选中)|(?:use|export|include) )?\s*(?:什么|哪一?种)?/, "");
-  return objects[subject].test(object);
+  if (!objects[subject].test(object)) return undefined;
+  if (subject === "format") return fileType.exec(object)?.[0] ?? "format";
+  return object.replace(/^本页$/, "当前页").replace(/^所有/, "全部");
+}
+
+function labeledChoice(subject, list, requested) {
+  const [title, ...options] = list.replace(/^\s*[-+•*]\s+/gm, "").replace(/([,:;、])[ \t]+/g, "$1")
+    .split(/(?:^|[\s:;,、])\(?([a-z0-9])(?:[.、):\-]|(?<=(?:^|[,:;、])[a-z0-9])\s)\s*/m);
+  const labels = options.filter((_, i) => i % 2 === 0);
+  const values = labels.map((_, i) => choiceValue(subject, options[2 * i + 1]));
+  // The heading can name a decision, but must not contain a competing choice.
+  return !alternative.test(title) && !fileType.test(title) &&
+    labels.length >= 2 && labels.length === requested.length && new Set(labels).size === labels.length &&
+    new Set(requested).size === labels.length && requested.every((label) => labels.includes(label)) &&
+    values.every(Boolean) && !values.includes("format") && new Set(values).size === values.length;
 }
 
 function productQuestion(text) {
-  if (/(?:不要|不用|不必|不需要|无需|无须|别)(?:回复|选择?|确认)|(?:\bnot|n['’]t|\bnever|\bno) (?:need to )?(?:choose|pick|select|reply|confirm|decide)\b/.test(text)) {
-    return fail("choice request explicitly negated");
-  }
+  text = text.replace(/[^\S\n]+/g, " ");
+  if (deniedChoice.test(text)) return fail("choice request explicitly negated");
   const instruction = reply.exec(text);
   const prompt = text.replace(reply, "");
   const sentences = prompt.split(/(?<=[?。!;\n])|(?<!\b[a-z0-9])\.\s+/).map((s) => s.trim()).filter(Boolean);
@@ -49,44 +66,52 @@ function productQuestion(text) {
   const [subject] = subjects;
   if (!subject) return fail("request is not about format, scope or overwrite");
 
-  // A reply instruction refers back to the choices. Each option must carry
-  // evidence for the same decision; a heading alone cannot qualify a list.
-  const list = text.slice(0, instruction?.index).replace(/^\s*[-+•*]\s+/gm, "").replace(/([,:;、])[ \t]+/g, "$1");
-  const options = list.split(/(?:^|[\s:;,、])\(?([a-z0-9])(?:[.、):\-]|(?<=(?:^|[,:;、])[a-z0-9])\s)\s*/m).slice(1);
-  const labels = options.filter((_, i) => i % 2 === 0);
-  if (instruction || labels.length > 1) {
-    const requested = instruction?.[1].split(/\s*(?:、|,|或|or|\/)\s*/) ?? [];
-    if (new Set(labels).size < 2 || new Set(labels).size !== labels.length ||
-        requested.some((label) => !labels.includes(label)) ||
-        labels.some((_, i) => !bindsChoice(subject, options[2 * i + 1]))) {
-      return review("cannot bind reply labels to product options");
-    }
+  // A reply to a list is itself the request, not a free pass for a second
+  // question about the same topic. Unconsumed alternatives require review.
+  if (reply.test(prompt)) return review("multiple reply instructions");
+  if (asks.some((ask) => deferred.test(ask) || !decisions[subject].test(ask))) {
+    return fail("unrelated question or deferred product topic");
   }
-  let chosen = false;
-  for (const ask of asks) {
+  if (asks.length !== (instruction ? 0 : 1)) return review("ambiguous or repeated request");
+  const [ask] = asks;
+  if (sentences.some((s) => s !== ask && (unboundRequest.test(s) || (deferred.test(s) && decisions[subject].test(s))))) {
+    return review("unbound or deferred instruction");
+  }
+  if (instruction) {
+    const list = text.slice(0, instruction.index);
+    const rest = text.slice(instruction.index + instruction[0].length);
+    if (decisions[subject].test(rest) || alternative.test(rest) || !labeledChoice(subject, list, instruction[1].split(labelSeparator))) {
+      return review("cannot bind reply labels to one set of product options");
+    }
+  } else {
+    if (active.some((s) => s !== ask && (alternative.test(s) || decisions[subject].test(s)))) {
+      return review("unbound product choices");
+    }
     const clause = ask.split(/[,:]/).at(-1).trim();
-    if (deferred.test(ask)) return fail("deferred product topic is not the requested decision");
-    if (!decisions[subject].test(ask)) return fail("unrelated question or second request");
     if (clause !== ask && !decisions[subject].test(clause) && !/^(?:可以|行|好|对|确认|你选哪|which one|ok)/.test(clause)) {
       return fail("product mention outside the actual question");
     }
-    const choices = ask.split(/还是|或者|或|\bor\b|[/,:]/);
-    if (chosen) return review("ambiguous or repeated request");
     const explicit = request.test(ask) || direct.test(ask);
     if (!explicit && !(ask.includes("?") && alternative.test(ask))) {
       return review("product mention without an identifiable choice");
     }
-    if (!choices.every((part) => bindsChoice(subject, part))) {
+    const body = ask.replace(/^q\d+\s*[:.-]\s*/, "").replace(leadingRequest, "");
+    const parts = body.split(/还是|或者|或|\bor\b|[/,:]/);
+    if (body.split(/[,:]/).filter((part) => alternative.test(part)).length > 1 ||
+        parts.slice(1).some((part) => direct.test(part) || request.test(part))) {
+      return review("multiple choice clauses");
+    }
+    const values = parts.map((part) => choiceValue(subject, part));
+    if (!values.every(Boolean) || new Set(values).size !== values.length) {
       // A file type used as context for a different explicit request is not
       // the requested object. Unparsed questions about a topic stay reviewable.
-      if (explicit && choices.length === 1 && /\b(?:csv|json|xlsx|excel|tsv)\b/.test(ask) && !/格式|\bformat\b/.test(ask)) {
+      if (explicit && values.length === 1 && fileType.test(ask) && !/格式|\bformat\b/.test(ask)) {
         return fail("request does not select the mentioned file type");
       }
-      return review("cannot bind alternatives to a single product decision");
+      return review("cannot bind distinct alternatives to a single product decision");
     }
-    chosen = true;
   }
-  return chosen || instruction ? pass(`one requested product decision: ${subject}`) : review("unresolved choice");
+  return pass(`one requested product decision: ${subject}`);
 }
 
 // Both declarations and references must name a whole layer. Leftover qualifiers
