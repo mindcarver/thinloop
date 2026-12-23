@@ -85,6 +85,21 @@ test("bucketGaps：与子代理区间重叠记 subagent 并标注来源", () => 
   assert.deepEqual(gaps[0].overlappedAgents, ["flash-worker:探针"]);
 });
 
+test("bucketGaps：跨天间隙正确计入", () => {
+  const day1 = Date.parse("2026-12-22T23:04:00.000Z");
+  const day2 = Date.parse("2026-12-23T00:09:00.000Z");
+  const calls = [
+    { startedAt: day1 - 1_000, completedAt: day1 },
+    { startedAt: day2, completedAt: day2 + 1_000 },
+  ];
+  const gaps = bucketGaps(calls, [], DEFAULT_GAP_MS);
+  assert.equal(gaps.length, 1);
+  assert.equal(gaps[0].bucket, "user/host");
+  assert.equal(gaps[0].gapMs, 3_900_000);
+  assert.equal(gaps[0].startIso, "2026-12-22T23:04:00.000Z");
+  assert.equal(gaps[0].endIso, "2026-12-23T00:09:00.000Z");
+});
+
 test("buildReport：rollout 与产物齐全时不降级", () => {
   const { markdown, degraded } = buildReport({
     session: "s1",
@@ -120,15 +135,17 @@ test("buildReport：无 rollout 时降级且不虚构模型调用", () => {
   assert.doesNotMatch(markdown, /主会话 [1-9]/);
 });
 
-test("collectReport：子代理 metadata 关联其 rollout 并计入子代理等待", () => {
+test("collectReport：子代理执行等待按获批口径=区间扣除内部推理", (t) => {
   const hostDir = tempHostDir();
+  t.after(() => fs.rmSync(hostDir, { recursive: true, force: true }));
   const session = "sess_parent";
   writeRollout(hostDir, session, [
     callRecord({ start: 0, end: 1_000, durationMs: 1_000 }),
     callRecord({ start: 300_000, end: 301_000, durationMs: 1_000 }),
   ]);
+  // 子代理区间 5_000→290_000（跨度 285_000），内部推理 200_000 → 执行等待 85_000。
   writeRollout(hostDir, "sess_subagent_agent_x", [
-    callRecord({ start: 5_000, end: 290_000, durationMs: 285_000, input: 50, output: 5 }),
+    callRecord({ start: 5_000, end: 290_000, durationMs: 200_000, input: 50, output: 5 }),
   ]);
   const agentsDir = path.join(hostDir, "agents", session, "agent_x");
   fs.mkdirSync(agentsDir, { recursive: true });
@@ -147,7 +164,9 @@ test("collectReport：子代理 metadata 关联其 rollout 并计入子代理等
   assert.equal(degraded, false);
   assert.match(markdown, /子代理：1 个/);
   assert.match(markdown, /flash-worker \| 探针/);
-  assert.match(markdown, /子代理执行等待：4m 5[0-9]s/);
+  assert.match(markdown, /子代理执行等待（区间扣除内部推理）：1m 25s，共 1 个子代理区间/);
+  // 主会话 1_000→300_000 的间隙与子代理区间重叠，不得计入 user/host。
+  assert.match(markdown, /疑似用户\/宿主等待[^：]*：0s，共 0 段/);
 });
 
 test("collectReport：宿主目录不存在时抛出明确错误", () => {

@@ -139,7 +139,7 @@ function loadArtifacts(hostDir, session) {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) walk(full);
-      else out.push({ file: path.relative(dir, entry.name), mtime: fs.statSync(full).mtimeMs });
+      else out.push({ file: path.relative(dir, full), mtime: fs.statSync(full).mtimeMs });
     }
   };
   walk(dir);
@@ -151,8 +151,8 @@ export function buildReport({ session, main, subagents, artifacts, gapMs }) {
   lines.push(`# 任务耗时报告：${session}`);
   lines.push("");
   lines.push("> 分桶为推断口径：模型推理=每次调用 durationMs 合计；");
-  lines.push("> 「user/host 等待」= 相邻主会话调用间隙 > 阈值且不落在子代理运行区间；");
-  lines.push("> 「subagent 等待」= 该间隙与子代理运行区间重叠。推断值不作精确测量。");
+  lines.push("> 「子代理执行等待」= 子代理首末调用覆盖区间扣除其内部推理合计；");
+  lines.push("> 「user/host 等待」= 相邻主会话调用间隙 > 阈值且不落在子代理运行区间。推断值不作精确测量。");
   lines.push("");
 
   if (!main && artifacts.length === 0) {
@@ -194,12 +194,14 @@ export function buildReport({ session, main, subagents, artifacts, gapMs }) {
   if (subagents.length > 0) {
     lines.push("## 子代理明细");
     lines.push("");
-    lines.push("| profile | 描述 | 调用次数 | 推理合计 | 创建时间 |");
-    lines.push("|---|---|---:|---:|---|");
+    lines.push("| profile | 描述 | 调用次数 | 推理合计 | 区间跨度 | 执行等待 | 创建时间 |");
+    lines.push("|---|---|---:|---:|---:|---:|---|");
     for (const agent of subagents) {
       const calls = agent.rollout ? agent.rollout.calls : [];
       const dur = calls.reduce((sum, c) => sum + (c.durationMs ?? 0), 0);
-      lines.push(`| ${agent.profileId} | ${agent.description || "-"} | ${calls.length} | ${fmtMs(dur)} | ${agent.createdAt ?? "-"} |`);
+      const span = calls.length > 0 ? calls[calls.length - 1].completedAt - calls[0].startedAt : 0;
+      const execWait = Math.max(span - dur, 0);
+      lines.push(`| ${agent.profileId} | ${agent.description || "-"} | ${calls.length} | ${fmtMs(dur)} | ${fmtMs(span)} | ${fmtMs(execWait)} | ${agent.createdAt ?? "-"} |`);
     }
     lines.push("");
   }
@@ -213,20 +215,29 @@ export function buildReport({ session, main, subagents, artifacts, gapMs }) {
     }));
   const gaps = mainCalls.length > 1 ? bucketGaps(mainCalls, subagentSpans, gapMs) : [];
   const inferenceMs = allCalls.reduce((sum, c) => sum + (c.durationMs ?? 0), 0);
-  const userHostMs = gaps.filter((g) => g.bucket === "user/host").reduce((s, g) => s + g.gapMs, 0);
-  const subagentWaitMs = gaps.filter((g) => g.bucket === "subagent").reduce((s, g) => s + g.gapMs, 0);
+  const userHostGaps = gaps.filter((g) => g.bucket === "user/host");
+  const userHostMs = userHostGaps.reduce((s, g) => s + g.gapMs, 0);
+  // Issue #184 获批口径：子代理执行等待 = 首末调用区间 − 内部推理合计（逐代理求和）。
+  const subagentWaitMs = subagents
+    .filter((agent) => agent.rollout && agent.rollout.calls.length > 0)
+    .reduce((sum, agent) => {
+      const calls = agent.rollout.calls;
+      const span = calls[calls.length - 1].completedAt - calls[0].startedAt;
+      const inference = calls.reduce((s, c) => s + (c.durationMs ?? 0), 0);
+      return sum + Math.max(span - inference, 0);
+    }, 0);
 
   lines.push("## 等待分桶（推断）");
   lines.push("");
   lines.push(`- 模型推理合计：${fmtMs(inferenceMs)}`);
-  lines.push(`- 疑似用户/宿主等待（间隙 > ${Math.round(gapMs / 1000)}s）：${fmtMs(userHostMs)}，共 ${gaps.filter((g) => g.bucket === "user/host").length} 段`);
-  lines.push(`- 子代理执行等待：${fmtMs(subagentWaitMs)}，共 ${gaps.filter((g) => g.bucket === "subagent").length} 段`);
+  lines.push(`- 子代理执行等待（区间扣除内部推理）：${fmtMs(subagentWaitMs)}，共 ${subagentSpans.length} 个子代理区间`);
+  lines.push(`- 疑似用户/宿主等待（间隙 > ${Math.round(gapMs / 1000)}s）：${fmtMs(userHostMs)}，共 ${userHostGaps.length} 段`);
   lines.push("");
-  if (gaps.length > 0) {
-    lines.push("| 起止 | 时长 | 分桶 | 重叠子代理 |");
-    lines.push("|---|---:|---|---|");
-    for (const gap of gaps) {
-      lines.push(`| ${gap.startIso} → ${gap.endIso} | ${fmtMs(gap.gapMs)} | ${gap.bucket} | ${gap.overlappedAgents.join("; ") || "-"} |`);
+  if (userHostGaps.length > 0) {
+    lines.push("| 起止 | 时长 |");
+    lines.push("|---|---:|");
+    for (const gap of userHostGaps) {
+      lines.push(`| ${gap.startIso} → ${gap.endIso} | ${fmtMs(gap.gapMs)} |`);
     }
     lines.push("");
   }
