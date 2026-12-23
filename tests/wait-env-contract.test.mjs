@@ -50,9 +50,11 @@ test("重复检查机械识别仅设计不强制实现（A2）", () => {
   assert.match(doc, /不凭单一记录放行/);
 });
 
-test("环境预检按需加载：K3 常读字节预算仍达标且 quickdev 有加载路由（A2/A4）", () => {
-  const skill = read("skills/scd-quickdev/SKILL.md");
-  assert.match(skill, /首次在新的工作环境（机器\/检出\/宿主）开工 \| \[环境预检\]\(references\/environment-preflight\.md\)/);
+test("环境预检按需加载：engineering-practice 入口链接与两项字节预算达标（A2/A4）", () => {
+  const practice = read("skills/scd-quickdev/references/engineering-practice.md");
+  assert.match(practice, /首次在新的工作环境（机器\/检出\/宿主）开工，先读\[环境预检\]\(environment-preflight\.md\)/);
+  const entry = read("skills/scd-quickdev/SKILL.md");
+  assert.ok(Buffer.byteLength(entry) < 8_000, "entry remains a concise router plus essential gates");
   const common = [
     "scd-quickdev/SKILL.md",
     "scd-quickdev/references/step-communication.md",
@@ -64,10 +66,10 @@ test("环境预检按需加载：K3 常读字节预算仍达标且 quickdev 有�
   assert.ok(bytes <= 29_910, `two-stage material: ${bytes} bytes exceeds 29,910`);
 });
 
-test("quickdev 交接接线耗时报告且数据缺失不阻塞（A2/A3）", () => {
-  const skill = read("skills/scd-quickdev/SKILL.md");
-  assert.match(skill, /宿主耗时数据可用时，交接附 `node scripts\/task-time-report\.mjs --session <sid>` 报告要点/);
-  assert.match(skill, /数据缺失不阻塞交付，不补造数字/);
+test("交接接线耗时报告且数据缺失不阻塞（A2/A3）", () => {
+  const release = read("skills/scd-quickdev/references/release-contract.md");
+  assert.match(release, /交接报告在宿主耗时数据可用时附 `node scripts\/task-time-report\.mjs --session <sid>` 报告要点/);
+  assert.match(release, /数据缺失不阻塞交付，不补造数字/);
 });
 
 test("新增等待规则不与 #180/#182 已落规则冲突：既有不变量保留（A4）", () => {

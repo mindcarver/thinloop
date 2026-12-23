@@ -63,9 +63,8 @@ PRD、Project、UX 或 Architecture 交接核对就绪与三类权威：UX 契�
 | PRD、重要页面/跨层设计、迁移/兼容性复杂度 | [扩展](references/extended-issue.md) |
 | 选择验证或说明缺口 | [证据](references/evidence-contract.md) |
 | 开发只取适用的 §1–3，评审读 §4 | [工程实践](references/engineering-practice.md) |
-| 首次在新的工作环境（机器/检出/宿主）开工 | [环境预检](references/environment-preflight.md) |
 | 真实页面差异或 UX 视觉交付，修改前读 | [页面](references/page-acceptance.md) |
 | 工程完成，准备 PR/独立验收/合并/清理关闭 | [发布](references/release-contract.md) |
 | 跨会话、暂停或恢复需维护后备状态 | [连续性](references/continuity-contract.md) |
 
-仅跨会话恢复需要时用[模板](assets/current-task.md)建 `.scd/tasks/current.md`，只存恢复增量与下一步，不提交，合并后删除。交接只报实际结果/PR、直接验证和缺口，必须明确说明独立验收子智能体是否实际调用、返回结论及证据引用（免调用报理由与聚焦证据，页面报交互与视觉结果）。宿主耗时数据可用时，交接附 `node scripts/task-time-report.mjs --session <sid>` 报告要点（模型推理/子代理执行/user-host 等待分桶）；数据缺失不阻塞交付，不补造数字。
+仅跨会话恢复需要时用[模板](assets/current-task.md)建 `.scd/tasks/current.md`，只存恢复增量与下一步，不提交，合并后删除。交接只报实际结果/PR、直接验证和缺口，必须明确说明独立验收子智能体是否实际调用、返回结论及证据引用（免调用报理由与聚焦证据，页面报交互与视觉结果）。
