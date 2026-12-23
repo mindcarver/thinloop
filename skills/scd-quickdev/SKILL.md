@@ -62,7 +62,8 @@ PRD、Project、UX 或 Architecture 交接核对就绪与三类权威：UX 契�
 | 范围歧义或上游交接 | [范围](references/scope-contract.md) |
 | PRD、重要页面/跨层设计、迁移/兼容性复杂度 | [扩展](references/extended-issue.md) |
 | 选择验证或说明缺口 | [证据](references/evidence-contract.md) |
-| 开发只取适用的 §1–3，新环境开工加读 §5，评审读 §4 | [工程实践](references/engineering-practice.md) |
+| 开发只取适用的 §1–3，评审读 §4 | [工程实践](references/engineering-practice.md) |
+| 首次在新的工作环境（机器/检出/宿主）开工 | [环境预检](references/environment-preflight.md) |
 | 真实页面差异或 UX 视觉交付，修改前读 | [页面](references/page-acceptance.md) |
 | 工程完成，准备 PR/独立验收/合并/清理关闭 | [发布](references/release-contract.md) |
 | 跨会话、暂停或恢复需维护后备状态 | [连续性](references/continuity-contract.md) |

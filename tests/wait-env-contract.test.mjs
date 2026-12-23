@@ -31,9 +31,9 @@ test("scd-execute 禁止固定长时间无条件 sleep 并给条件等待替代�
   assert.match(skill, /冲突时以更严者为准/);
 });
 
-test("engineering-practice §5 环境预检含懒检查、复用、探针双核对与已知失败模式（A2）", () => {
-  const doc = read("skills/scd-quickdev/references/engineering-practice.md");
-  assert.match(doc, /## §5 开工环境预检（懒检查，同一环境只做一次）/);
+test("环境预检契约含懒检查、复用、探针双核对与已知失败模式（A2）", () => {
+  const doc = read("skills/scd-quickdev/references/environment-preflight.md");
+  assert.match(doc, /首次在某个工作环境（机器 \+ 检出目录 \+ 宿主）开工时才读取本文件/);
   assert.match(doc, /派发类型名（profileId）与实际模型（modelSelection）两处/);
   assert.match(doc, /不以定义文件自述为准/);
   for (const pitfall of ["定义目录错误", "缺思考档位", "每轮开始重读定义"]) {
@@ -43,18 +43,31 @@ test("engineering-practice §5 环境预检含懒检查、复用、探针双核�
   assert.match(doc, /影响则 `BLOCKED` 并写明缺什么/);
 });
 
-test("engineering-practice §6 重复检查机械识别仅设计不强制实现（A2）", () => {
-  const doc = read("skills/scd-quickdev/references/engineering-practice.md");
-  assert.match(doc, /## §6 重复工程检查的机械识别（设计，不强制实现）/);
+test("重复检查机械识别仅设计不强制实现（A2）", () => {
+  const doc = read("skills/scd-quickdev/references/environment-preflight.md");
+  assert.match(doc, /## 重复工程检查的机械识别（设计，不强制实现）/);
   assert.match(doc, /后续增强/);
   assert.match(doc, /不凭单一记录放行/);
+});
+
+test("环境预检按需加载：K3 常读字节预算仍达标且 quickdev 有加载路由（A2/A4）", () => {
+  const skill = read("skills/scd-quickdev/SKILL.md");
+  assert.match(skill, /首次在新的工作环境（机器\/检出\/宿主）开工 \| \[环境预检\]\(references\/environment-preflight\.md\)/);
+  const common = [
+    "scd-quickdev/SKILL.md",
+    "scd-quickdev/references/step-communication.md",
+    "scd-quickdev/references/engineering-practice.md",
+    "scd-test/SKILL.md",
+  ];
+  const files = [...common, ...common, "scd-quickdev/references/continuity-contract.md"];
+  const bytes = files.reduce((sum, file) => sum + Buffer.byteLength(read("skills/" + file)), 0);
+  assert.ok(bytes <= 29_910, `two-stage material: ${bytes} bytes exceeds 29,910`);
 });
 
 test("quickdev 交接接线耗时报告且数据缺失不阻塞（A2/A3）", () => {
   const skill = read("skills/scd-quickdev/SKILL.md");
   assert.match(skill, /宿主耗时数据可用时，交接附 `node scripts\/task-time-report\.mjs --session <sid>` 报告要点/);
   assert.match(skill, /数据缺失不阻塞交付，不补造数字/);
-  assert.match(skill, /新环境开工加读 §5/);
 });
 
 test("新增等待规则不与 #180/#182 已落规则冲突：既有不变量保留（A4）", () => {
