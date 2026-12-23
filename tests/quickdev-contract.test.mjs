@@ -373,7 +373,8 @@ test("quickdev scales planning across L0, L1, and L2 without dropping explicit c
   assert.match(skill, /L0（清晰局部小修\/纯文档\/小配置，无跨模块架构\/接口\/高风险门）/);
   assert.match(skill, /免建 6 模板 `\.scd\/plans\/` 与双次本地计划提交/);
   assert.match(skill, /由对话与紧凑中文 Issue 承载具体方案确认与开工授权，绝不得跳过确认/);
-  assert.match(skill, /L1（常规单功能\/关键行为或UI）/);
+  assert.match(skill, /L1 分轻量\/标准两档/);
+  assert.match(skill, /L1 标准与 L2 均须精确Git版本批准/);
   assert.match(skill, /L2（多交付\/架构边界\/高风险）/);
 
   assert.match(issue, /L0\/L1\/L2 规模自适应分级/);
@@ -440,7 +441,7 @@ test("C1: an authorized typo fix still needs exact scope, reasons and focused ev
     assert.match(exception, condition);
   }
   assert.match(entry, /方案批准.*开工授权.*即停/);
-  assert.match(audit, /仅普通仓库.*L0.*纯文本.*满足表中全部条件.*才可免调用/);
+  assert.match(audit, /普通仓库按表「例外」（L0 纯文本）或「白名单例外」.*免调用并留证/);
 });
 
 test("C2: scope growth invalidates the previous decision; out-of-plan work stops", () => {
@@ -453,9 +454,9 @@ test("C2: scope growth invalidates the previous decision; out-of-plan work stops
 // Evidence for each scenario: the entry limits the exception, while the contract
 // positively specifies the mandatory cases and the disposition of missing evidence.
 for (const [scenario, entryRule, contractRule] of [
-  ["a Markdown instruction changes behavior", /无行为.*才可免调用/, /文档指令改变行为.*强制调用/],
-  ["a comment edit includes an assertion", /无.*断言.*才可免调用/, /混入测试断言.*强制调用/],
-  ["style alone changes", /无.*样式.*才可免调用/, /仅改样式.*强制调用/],
+  ["a Markdown instruction changes behavior", /其余必须实际调用/, /文档指令改变行为.*100% 强制调用/],
+  ["a comment edit includes an assertion", /其余必须实际调用/, /混入测试断言.*100% 强制调用/],
+  ["style alone changes", /其余必须实际调用/, /仅改样式的改动默认仍强制调用.*白名单例外.*才可免调用/],
   ["Thinloop changes docs only", /Thinloop.*一律强制/, /仓库.*更严.*Thinloop.*纯文档.*强制/],
   ["no verifier or evidence for a required call", /无法调用.*缺证.*`BLOCKED`/, /强制.*无法调用.*未收到结果.*缺少必需证据.*`BLOCKED`.*不得合并/],
 ]) {
@@ -492,7 +493,7 @@ test("quickdev release enforces Blind-First acceptance, test-review anti-pattern
   assert.match(independent, /可免除强制调用独立新上下文子 Agent/);
   assert.match(
     independent,
-    /所有涉及代码行为、测试断言、配置\/脚本逻辑或页面\/样式的改动仍 100% 强制调用独立新上下文子 Agent/,
+    /任何代码行为\/测试断言\/配置\/脚本逻辑变更都不例外，100% 强制调用独立新上下文子 Agent/,
   );
   assert.match(independent, /严禁借 L0 跳过独立验收/);
 });
