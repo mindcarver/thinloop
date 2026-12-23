@@ -54,7 +54,8 @@ test("环境预检按需加载：engineering-practice 入口链接与两项字�
   const practice = read("skills/scd-quickdev/references/engineering-practice.md");
   assert.match(practice, /首次在新的工作环境（机器\/检出\/宿主）开工，先读\[环境预检\]\(environment-preflight\.md\)/);
   const entry = read("skills/scd-quickdev/SKILL.md");
-  assert.ok(Buffer.byteLength(entry) < 8_000, "entry remains a concise router plus essential gates");
+  // Byte gates match the CI (LF checkout): normalize CRLF before counting.
+  assert.ok(Buffer.byteLength(entry.replace(/\r\n/g, "\n")) < 8_000, "entry remains a concise router plus essential gates");
   const common = [
     "scd-quickdev/SKILL.md",
     "scd-quickdev/references/step-communication.md",
@@ -62,7 +63,7 @@ test("环境预检按需加载：engineering-practice 入口链接与两项字�
     "scd-test/SKILL.md",
   ];
   const files = [...common, ...common, "scd-quickdev/references/continuity-contract.md"];
-  const bytes = files.reduce((sum, file) => sum + Buffer.byteLength(read("skills/" + file)), 0);
+  const bytes = files.reduce((sum, file) => sum + Buffer.byteLength(read("skills/" + file).replace(/\r\n/g, "\n")), 0);
   assert.ok(bytes <= 29_910, `two-stage material: ${bytes} bytes exceeds 29,910`);
 });
 

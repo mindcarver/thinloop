@@ -140,7 +140,7 @@ test("A3: L0 independent-subagent exemption applies strictly to docs/comments/co
   assert.match(independent, /记录明确免除理由[\s\S]*直接聚焦验证/);
   assert.match(
     independent,
-    /所有涉及代码行为、测试断言、配置\/脚本逻辑或页面\/样式的改动仍 100% 强制调用独立新上下文子 Agent/,
+    /任何代码行为\/测试断言\/配置\/脚本逻辑变更都不例外，100% 强制调用独立新上下文子 Agent/,
   );
   assert.match(independent, /(?:不得|严禁)借 L0 跳过/);
 
