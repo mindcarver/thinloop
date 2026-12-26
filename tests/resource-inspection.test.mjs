@@ -323,3 +323,122 @@ test("B1 P0: a non-directory parent or multiple names for one file cannot establ
   assert.equal(action(other), "BLOCKED");
   assert.equal(fs.readFileSync(other, "utf8"), "original");
 });
+
+function audit(run, input, stage, expected) {
+  const result = run(input);
+  const report = result.stdout && JSON.parse(result.stdout);
+  assert.equal(report?.[stage]?.state, expected, JSON.stringify({ stage, error: result.stderr, report }));
+  assert.equal(result.status, 0);
+  return report;
+}
+
+test("C1 P0: reject fictitious commits, stale receipts, wrong entries and dirty checkouts", t => {
+  const { git, run, head, base, repo } = fixture(t);
+  git("switch", "-c", "task");
+  git("commit", "--allow-empty", "-m", "candidate");
+  const acceptance = { base: head, head: git("rev-parse", "HEAD"), expectedEntry: "cli/start", observedEntry: "cli/start" };
+  const check = (overrides, expected = "BLOCKED") =>
+    audit(run, { base, acceptance: { ...acceptance, ...overrides } }, "acceptance", expected);
+  for (const mismatch of [
+    { head: "f".repeat(head.length) }, { head }, { head: acceptance.head.slice(0, 10) },
+    { base: acceptance.head }, { observedEntry: "cli/demo" }, { observedEntry: undefined },
+    { expectedEntry: "unknown", observedEntry: "unknown" },
+  ]) check(mismatch);
+  check({}, "MATCH");
+  fs.writeFileSync(path.join(repo, "local"), "not in the candidate");
+  check({});
+  fs.unlinkSync(path.join(repo, "local"));
+  git("commit", "--allow-empty", "-m", "advance");
+  check({});
+  git("branch", "-f", "main", acceptance.head);
+  check({ head: git("rev-parse", "HEAD") });
+});
+
+test("C2 P0: check registration, branch and original disk location even when paths is omitted", t => {
+  const { git, tree, run, base } = fixture(t);
+  const task = tree("task");
+  const history = { ...tree("prior"), scope: "history" };
+  git("worktree", "lock", history.path);
+  const check = (expected, extra = {}) =>
+    audit(run, { base, worktrees: [task, history], cleanup: { branches: [] }, ...extra }, "cleanup", expected);
+  check("BLOCKED");
+  git("worktree", "remove", task.path);
+  check("BLOCKED");
+  git("branch", "-d", "task");
+  fs.mkdirSync(task.path);
+  check("BLOCKED");
+  fs.rmdirSync(task.path);
+  const result = check("CLEAR");
+  assert.equal(result.worktrees.find(w => w.path === history.path).state, "HOLD");
+  assert.deepEqual(result.cleanup.history, [history.path]);
+  check("BLOCKED", { worktrees: [history] });
+  check("BLOCKED", { worktrees: [{ ...task, branch: undefined }] });
+  check("BLOCKED", { cleanup: { branches: ["refs/heads/prior"] } });
+});
+
+test("C2 P0: no empty clearance, retention by assertion or cleanup before reconciliation", t => {
+  const { dir, base, run } = fixture(t);
+  const paths = [path.join(dir, "temp")];
+  const coordination = { issue: 11, operation: "build", writes: paths, peers: [], owners: ["one"],
+    job: "stopped", intent: "finished", monitor: "clear", effect: "applied" };
+  const check = (input, expected = "BLOCKED") =>
+    audit(run, { base, cleanup: { branches: [] }, ...input }, "cleanup", expected);
+  check({});
+  check({ cleanup: {} });
+  check({ paths, coordination, pids: [process.pid] });
+  check({ paths, coordination: { ...coordination, monitor: "running" } });
+  check({ paths, coordination: { ...coordination, intent: "paused" } });
+  check({ paths, coordination: { ...coordination, effect: "unknown" } });
+  check({ paths, coordination: { ...coordination, operation: undefined } });
+  check({ paths, coordination: { ...coordination, issue: undefined } });
+  check({ paths, coordination: { ...coordination, writes: [] } });
+  check({ paths, coordination }, "CLEAR");
+  fs.mkdirSync(paths[0]);
+  check({ paths, coordination });
+  assert.notEqual(run({ paths, cleanup: { retained: true } }).status, 0);
+});
+
+test("C3: local agreement never certifies an external installation, deployment or user decision", t => {
+  const { base, head, run, git } = fixture(t);
+  git("switch", "-c", "task");
+  git("commit", "--allow-empty", "-m", "candidate");
+  const acceptance = { base: head, head: git("rev-parse", "HEAD"), expectedEntry: "ui", observedEntry: "ui" };
+  const result = audit(run, { base, acceptance }, "acceptance", "MATCH");
+  assert.deepEqual(result.acceptance, { state: "MATCH", reasons: [] });
+  for (const claim of ["installed", "deployed", "userAccepted", "waived"]) {
+    assert.notEqual(run({ base, acceptance: { ...acceptance, [claim]: true } }).status, 0);
+  }
+});
+
+test("C2 P0: an absent worktree needs a verifiable former commit and the primary baseline", t => {
+  const { git, run, base, tree, dir } = fixture(t);
+  const task = tree("topic");
+  git("worktree", "remove", task.path);
+  git("branch", "-d", "topic");
+  const input = { base, cleanup: { branches: [] }, worktrees: [task] };
+  audit(run, { ...input, worktrees: [{ ...task, head: "0".repeat(task.head.length) }] }, "cleanup", "BLOCKED");
+  git("branch", "alias");
+  audit(run, { ...input, base: "refs/heads/alias" }, "cleanup", "BLOCKED");
+  const link = path.join(dir, "alias");
+  fs.symlinkSync(dir, link, "junction");
+  audit(run, { ...input, paths: [path.join(link, "missing")] }, "cleanup", "BLOCKED");
+  audit(run, input, "cleanup", "CLEAR");
+});
+
+test("C1/C2: run the documented stage inputs against the actual checkout", t => {
+  const { git, run, dir, head } = fixture(t);
+  const source = fs.readFileSync(new URL("../skills/scd-quickdev/references/resource-management.md", import.meta.url), "utf8");
+  const [candidate, cleanup] = source.split("## 对照验收与回收")[1].split("```json").slice(1)
+    .map(section => JSON.parse(section.split("```")[0]));
+  git("switch", "-c", "fix/25");
+  git("commit", "--allow-empty", "-m", "candidate");
+  candidate.acceptance.base = head;
+  candidate.acceptance.head = git("rev-parse", "HEAD");
+  audit(run, candidate, "acceptance", "MATCH");
+  git("switch", "main");
+  git("merge", "--ff-only", "fix/25");
+  cleanup.paths = [path.join(dir, "tmp-25")];
+  audit(run, cleanup, "cleanup", "BLOCKED");
+  git("branch", "-d", "fix/25");
+  audit(run, cleanup, "cleanup", "CLEAR");
+});

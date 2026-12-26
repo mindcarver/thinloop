@@ -113,6 +113,11 @@ function changes(cwd, reasons) {
   reasons.push(...flags);
 }
 
+function identifier(value) {
+  return typeof value === "string" && value.length > 0 && value.trim() === value &&
+    !value.includes("\0") && value.toLowerCase() !== "unknown";
+}
+
 // Compare the caller's live claims with each other and with this local snapshot.
 // This is advisory only. It never starts, retries, or cancels a job.
 function coordinate(input, paths, processes) {
@@ -133,14 +138,12 @@ function coordinate(input, paths, processes) {
   if (monitor !== "clear") return blocked("monitor");
   if (processes.some(p => p.state !== "ABSENT")) return blocked("check-processes");
   if (intent !== "run") {
+    // Durable write targets need an identity but need not be scheduled for removal.
+    if (!valid(input, identifier)) return blocked("check-targets");
     return job === "stopped" ? { action: "STOPPED", reason: intent } : blocked("check-stop");
   }
   if (effect === "applied") return { action: "VERIFY_ONLY", reason: "already-applied" };
 
-  function identifier(value) {
-    return typeof value === "string" && value.length > 0 && value.trim() === value &&
-      !value.includes("\0") && value.toLowerCase() !== "unknown";
-  }
   function target(value) {
     if (!identifier(value)) return false;
     if (path.isAbsolute(value)) {
@@ -149,9 +152,9 @@ function coordinate(input, paths, processes) {
     return !value.includes("\\") &&
       value.split("/").every(part => identifier(part) && part !== "." && part !== "..");
   }
-  function valid(claim) {
+  function valid(claim, checkTarget = target) {
     return Number.isSafeInteger(claim.issue) && claim.issue > 0 && identifier(claim.operation) &&
-      Array.isArray(claim.writes) && claim.writes.length > 0 && claim.writes.every(target);
+      Array.isArray(claim.writes) && claim.writes.length > 0 && claim.writes.every(checkTarget);
   }
   // Compare by segment, conservatively serializing case and Unicode variants.
   const key = value => value.replaceAll("\\", "/").normalize().toLowerCase().replace(/\/$/, "") + "/";
@@ -168,9 +171,78 @@ function coordinate(input, paths, processes) {
   return job === "new" ? { action: "START", reason: "isolated" } : { action: "RETRY", reason: "no-effect" };
 }
 
+function hasCommit(oid, baseline) {
+  if (typeof oid !== "string" || oid.length !== baseline.head.length || !/^[0-9a-f]+$/.test(oid)) return false;
+  try {
+    return git(".", ["cat-file", "-t", oid]).trim() === "commit";
+  } catch {
+    return false; // Missing objects or incomplete inspection cannot substantiate a claim.
+  }
+}
+
+// Compare a receipt with the checkout where the verifier ran the real entry.
+// Matching labels cannot establish what ran or prove an external result.
+function acceptanceState(input, baseline) {
+  const { base, head, expectedEntry, observedEntry } =
+    checked(input, ["base", "head", "expectedEntry", "observedEntry"]);
+  const reasons = [];
+  if (!identifier(expectedEntry) || expectedEntry !== observedEntry) reasons.push("entry");
+  try {
+    if (!baseline || base !== baseline.head || !hasCommit(base, baseline)) {
+      reasons.push("base");
+    }
+    if (head !== git(".", ["rev-parse", "--verify", "HEAD^{commit}"]).trim()) reasons.push("head");
+    if (!reasons.length) changes(".", reasons);
+  } catch {
+    reasons.push("inspection-incomplete");
+  }
+  return { state: reasons.length ? "BLOCKED" : "MATCH", reasons };
+}
+
+// Use original claims: an unregistered worktree no longer reports its branch.
+function cleanupState(input, worktrees, report) {
+  const { branches } = checked(input, ["branches"]);
+  const reasons = [];
+  const tasks = worktrees.filter(w => w.scope === "task");
+  const history = worktrees.filter(w => w.scope === "history").map(w => w.path);
+  if (!report.base || !Array.isArray(branches) ||
+      !(tasks.length || branches.length || report.paths.length || report.processes.length)) {
+    return { state: "BLOCKED", reasons: ["incomplete-inventory"], history };
+  }
+  const primary = report.worktrees[0];
+  if (primary.branch !== report.base.ref || primary.head !== report.base.head ||
+      path.normalize(git(".", ["rev-parse", "--show-toplevel"]).slice(0, -1)) !== primary.path ||
+      pathState(primary.path) !== "PRESENT") reasons.push("primary-checkout");
+  const commits = new Set([report.base.head, ...tasks.map(w => w.head)]);
+  for (const oid of commits) {
+    if (!hasCommit(oid, report.base)) {
+      reasons.push("unverified-commit");
+      break;
+    }
+  }
+  if (report.worktrees.some(w => w.scope === "task" && w.state !== "UNREGISTERED")) reasons.push("worktree");
+  const refs = new Set([...branches, ...tasks.map(w => w.branch).filter(b => b !== null)]);
+  for (const ref of refs) {
+    if (typeof ref !== "string" || !ref.startsWith("refs/heads/") ||
+        git(".", ["check-ref-format", ref], true) === null) {
+      reasons.push("invalid-branch");
+      break;
+    }
+  }
+  if (report.branches.some(b => refs.has(b.ref)) || report.worktrees.some(w => refs.has(w.branch))) {
+    reasons.push("branch");
+  }
+  if (report.paths.some(p => p.state !== "ABSENT")) reasons.push("path");
+  if (report.processes.some(p => p.state !== "ABSENT")) reasons.push("process");
+  if ((report.coordination || report.processes.length) && report.coordination?.action !== "STOPPED") {
+    reasons.push("coordination");
+  }
+  return { state: reasons.length ? "BLOCKED" : "CLEAR", reasons, history };
+}
+
 function inspect(input) {
-  const { base, worktrees = [], paths = [], pids = [], coordination } =
-    checked(input, ["base", "worktrees", "paths", "pids", "coordination"]);
+  const { base, worktrees = [], paths = [], pids = [], coordination, acceptance, cleanup } =
+    checked(input, ["base", "worktrees", "paths", "pids", "coordination", "acceptance", "cleanup"]);
   if (![worktrees, paths, pids].every(Array.isArray) ||
       pids.some(pid => !Number.isInteger(pid) || pid < 1 || pid > 2147483647) ||
       (base !== undefined && (typeof base !== "string" || !/^refs\/(heads|remotes)\//.test(base)))) {
@@ -226,10 +298,14 @@ function inspect(input) {
     results.push({ path: claim.path, scope: claim.scope, branch: null, head: null,
       state: "UNREGISTERED", reasons: ["check-path"] });
   }
+  const targets = cleanup === undefined ? paths :
+    [...new Set([...paths, ...worktrees.filter(w => w.scope === "task").map(w => w.path)])];
   const report = { base: baseline, worktrees: results, branches,
-    paths: paths.map(p => ({ path: p, state: pathState(exactPath(p)) })),
+    paths: targets.map(p => ({ path: p, state: pathState(exactPath(p)) })),
     processes: pids.map(pid => ({ pid, state: processState(pid) })) };
   if (coordination !== undefined) report.coordination = coordinate(coordination, report.paths, report.processes);
+  if (acceptance !== undefined) report.acceptance = acceptanceState(acceptance, baseline);
+  if (cleanup !== undefined) report.cleanup = cleanupState(cleanup, worktrees, report);
   return report;
 }
 
