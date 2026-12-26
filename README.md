@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <kbd>v0.26.0</kbd>
+  <kbd>v0.27.0</kbd>
   &nbsp;
   <kbd>ISSUE-DRIVEN</kbd>
   &nbsp;
