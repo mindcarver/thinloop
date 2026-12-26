@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const cli = fileURLToPath(new URL("../skills/scd-quickdev/scripts/inspect-resources.mjs", import.meta.url));
+
+function fixture(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "resource-test-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const repo = path.join(dir, "repo");
+  fs.mkdirSync(repo);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+    "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + path.join(dir, "no-hooks"), ...args],
+  { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("init", "-b", "main");
+  fs.writeFileSync(path.join(repo, ".gitignore"), "private/\n");
+  git("add", ".");
+  git("commit", "-m", "base");
+  const head = git("rev-parse", "HEAD");
+  const base = "refs/heads/main";
+  const tree = (name, target = path.join(dir, name)) => {
+    git("worktree", "add", "-b", name, target);
+    return { path: target, branch: "refs/heads/" + name, scope: "task", head };
+  };
+  function run(input, env = process.env) {
+    return spawnSync(process.execPath, [cli], { cwd: repo, env, input: JSON.stringify(input), encoding: "utf8" });
+  }
+  function inspect(worktrees, rest = {}) {
+    const result = run({ base, worktrees, ...rest });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  return { dir, git, base, repo, head, tree, run, inspect };
+}
+
+test("A1/A4: mixed inventory checks only selected trees and leaves indexes, refs and files intact", t => {
+  const { dir, git, repo, base, head, tree, inspect } = fixture(t);
+  const owned = tree("task", path.join(dir, "任务 空格" + (process.platform === "win32" ? "" : "\nline")));
+  const older = { ...tree("past"), scope: "history" };
+  const sibling = tree("peer");
+  const ignored = tree("evidence");
+  fs.mkdirSync(path.join(ignored.path, "private"));
+  fs.writeFileSync(path.join(ignored.path, "private", "note"), "keep");
+  fs.writeFileSync(path.join(sibling.path, "peer-note"), "peer");
+  const protectedMain = { scope: "task", path: repo, branch: base, head };
+  const snapshot = () => [git("worktree", "list", "--porcelain", "-z"), git("show-ref"),
+    ...[owned, older, ignored, sibling].map(x => {
+      const index = git("-C", x.path, "rev-parse", "--git-path", "index");
+      return fs.readFileSync(index);
+    })];
+  const before = snapshot();
+  const report = inspect([owned, older, ignored, protectedMain]);
+  const find = item => report.worktrees.find(w => w.path === item.path);
+  assert.equal(find(owned).state, "REVIEW");
+  assert.equal(find(older).scope, "history");
+  assert.equal(find(older).state, "REVIEW");
+  assert.equal(find(sibling).state, "UNSCOPED");
+  assert.equal(find(protectedMain).state, "HOLD");
+  assert.ok(find(ignored).reasons.includes("ignored"));
+  assert.equal(JSON.stringify(report).includes("peer-note"), false);
+  assert.deepEqual(before, snapshot());
+  assert.equal(fs.readFileSync(path.join(ignored.path, "private", "note"), "utf8"), "keep");
+  assert.deepEqual(report.base, { ref: base, head });
+  assert.ok(report.branches.some(b => b.ref === older.branch && b.head === head));
+});
+
+test("A2: refuse drift, missing evidence, unmerged changes, locks, nesting and dirty states", t => {
+  const { dir, git, tree, inspect } = fixture(t);
+  const w = tree("review");
+  const row = (claim = w, rest) => inspect([claim], rest).worktrees.find(r => r.path === w.path);
+  assert.equal(row(w, { base: "refs/heads/missing" }).state, "HOLD");
+  assert.equal(row({ ...w, branch: "refs/heads/wrong" }).state, "HOLD");
+  git("-C", w.path, "commit", "--allow-empty", "-m", "advance");
+  assert.ok(row().reasons.includes("head-changed"));
+  w.head = git("-C", w.path, "rev-parse", "HEAD");
+  assert.ok(row().reasons.includes("not-ancestor"));
+  git("merge", "--ff-only", w.head);
+  assert.equal(row().state, "REVIEW");
+  git("worktree", "lock", w.path);
+  assert.ok(row().reasons.includes("locked"));
+  git("worktree", "unlock", w.path);
+  const file = path.join(w.path, "local");
+  fs.writeFileSync(file, "untracked");
+  assert.ok(row().reasons.includes("untracked"));
+  git("-C", w.path, "add", "local");
+  assert.ok(row().reasons.includes("tracked"));
+  fs.writeFileSync(file, "unsaved");
+  assert.equal(row().state, "HOLD");
+  tree("nested", path.join(w.path, "child"));
+  assert.ok(row().reasons.includes("nested"));
+  assert.equal(fs.readFileSync(file, "utf8"), "unsaved");
+  const unregistered = { ...w, path: dir };
+  assert.ok(inspect([unregistered]).worktrees.some(x => x.path === dir && x.state === "UNREGISTERED"));
+});
+
+test("A3/A4: terminal check distinguishes Git removal, disk residue and process existence", t => {
+  const { dir, git, tree, inspect, run } = fixture(t);
+  const w = tree("review");
+  const paths = [w.path, dir];
+  const pids = [process.pid];
+  git("worktree", "remove", w.path);
+  let result = inspect([w], { paths, pids });
+  assert.equal(result.worktrees.find(x => x.path === w.path).state, "UNREGISTERED");
+  assert.deepEqual(result.paths.map(p => p.state), ["ABSENT", "PRESENT"]);
+  assert.equal(result.processes[0].state, "PRESENT");
+  fs.mkdirSync(w.path);
+  result = inspect([w], { paths });
+  assert.equal(result.paths[0].state, "PRESENT");
+  const link = path.join(dir, "link");
+  fs.symlinkSync(w.path, link, "junction");
+  assert.deepEqual(inspect([], { paths: [link, path.join(link, "child")] }).paths.map(x => x.state), ["LINK", "LINK"]);
+  for (const invalid of [{ pids: [0] }, { paths: ["relative"] }, { worktrees: [w, w] },
+    { worktrees: [{ ...w, scope: "unknown" }] }, { base: "HEAD; touch BAD" }, { trees: [] }]) {
+    assert.notEqual(run(invalid).status, 0);
+  }
+});
+
+test("A2/A4: mismatched gitdir with identical HEAD and stale registrations never reach REVIEW", t => {
+  const { dir, tree, inspect } = fixture(t);
+  const w = tree("target");
+  const peer = tree("other");
+  fs.copyFileSync(path.join(peer.path, ".git"), path.join(w.path, ".git"));
+  const row = () => inspect([w]).worktrees.find(r => r.path === w.path);
+  assert.equal(row().state, "HOLD");
+  fs.renameSync(w.path, path.join(dir, "moved"));
+  assert.ok(row().reasons.includes("prunable"));
+});
+
+test("A4: status cannot trigger configured clean filters; detached work requires an exact head", t => {
+  const { dir, git, head, inspect } = fixture(t);
+  const w = { scope: "task", branch: null, head, path: path.join(dir, "detached") };
+  git("worktree", "add", "--detach", w.path, head);
+  const row = entry => inspect([entry]).worktrees.find(r => r.path === w.path);
+  assert.equal(row(w).state, "REVIEW");
+  assert.equal(row({ ...w, head: undefined }).state, "HOLD");
+  git("config", "filter.unexpected.clean", "touch filter-ran; cat");
+  fs.writeFileSync(path.join(w.path, ".gitattributes"), ".gitignore filter=unexpected\n");
+  fs.appendFileSync(path.join(w.path, ".gitignore"), "another\n");
+  assert.equal(row(w).state, "HOLD");
+  assert.equal(fs.existsSync(path.join(w.path, "filter-ran")), false);
+});
+
+test("A2: a remote tracking base protects the corresponding local branch and redirects are rejected", t => {
+  const { dir, git, head, tree, inspect, run } = fixture(t);
+  const w = tree("release");
+  const base = "refs/remotes/origin/release";
+  git("update-ref", base, head);
+  assert.ok(inspect([w], { base }).worktrees.find(r => r.path === w.path).reasons.includes("protected"));
+  for (const key of ["GIT_WORK_TREE", "GIT_DIR", "GIT_INDEX_FILE"]) {
+    assert.notEqual(run({ base, worktrees: [w] }, { ...process.env, [key]: dir }).status, 0);
+  }
+});
