@@ -226,6 +226,7 @@ test("B2 P0: reconcile job and effect before retry, never replay after pause", t
   const check = coordinator(t);
   check({ job: "healthy" }, "FOLLOW", [process.pid]);
   check({ job: "healthy", monitor: "running" }, "FOLLOW", [process.pid]);
+  check({ job: "healthy", effect: "applied" }, "FOLLOW", [process.pid]);
   check({ job: "stopped", effect: "applied" }, "VERIFY_ONLY");
   check({ job: "stopped", effect: "partial" }, "BLOCKED");
   check({ job: "stopped", effect: "unknown" }, "BLOCKED");
@@ -294,4 +295,31 @@ test("B1: the documented Execute snapshot goes through the QuickDev inspector", 
   const result = run(JSON.parse(example));
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).coordination, { action: "DEFER", reason: "overlap" });
+});
+
+test("B1 P0: a non-directory parent or multiple names for one file cannot establish isolation", t => {
+  const { dir, run } = fixture(t);
+  const first = path.join(dir, "output");
+  const other = path.join(dir, "second");
+  fs.writeFileSync(first, "original");
+  const action = peer => {
+    const coordination = {
+      issue: 11, operation: "build", writes: [first],
+      peers: [{ issue: 12, operation: "check", writes: [peer] }],
+      owners: ["lane-a"], intent: "run", job: "new", effect: "none", monitor: "clear",
+    };
+    const result = run({ paths: [first, peer], coordination });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).coordination.action;
+  };
+  assert.equal(action(other), "START");
+  assert.equal(action(path.join(first, "nested")), "BLOCKED");
+  fs.linkSync(first, other);
+  const identity = p => {
+    const { dev, ino } = fs.statSync(p, { bigint: true });
+    return [dev, ino];
+  };
+  assert.deepEqual(identity(first), identity(other));
+  assert.equal(action(other), "BLOCKED");
+  assert.equal(fs.readFileSync(other, "utf8"), "original");
 });

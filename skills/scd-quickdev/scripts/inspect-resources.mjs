@@ -29,7 +29,12 @@ function pathState(target) {
   try {
     for (const segment of target.slice(cursor.length).split(path.sep)) {
       cursor = path.join(cursor, segment);
-      if (fs.lstatSync(cursor).isSymbolicLink()) return "LINK";
+      const stat = fs.lstatSync(cursor);
+      if (stat.isSymbolicLink()) return "LINK";
+      if (!stat.isDirectory()) {
+        if (cursor !== target || !stat.isFile()) return "UNKNOWN";
+        if (stat.nlink !== 1) return "LINK";
+      }
     }
     return "PRESENT";
   } catch (error) {
