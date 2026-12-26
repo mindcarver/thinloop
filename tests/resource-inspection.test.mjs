@@ -154,3 +154,34 @@ test("A2: a remote tracking base protects the corresponding local branch and red
     assert.notEqual(run({ base, worktrees: [w] }, { ...process.env, [key]: dir }).status, 0);
   }
 });
+
+test("A2: worktrees nested directly inside the main checkout require review", t => {
+  const { repo, tree, inspect } = fixture(t);
+  const child = tree("child", path.join(repo, "nested"));
+  const row = inspect([child]).worktrees.find(w => w.path === child.path);
+  assert.equal(row.state, "HOLD");
+  assert.ok(row.reasons.includes("nested"));
+});
+
+test("A4: do not refresh shared index timestamps or emit Git tracing files", t => {
+  const { dir, tree, run, git, base } = fixture(t);
+  const w = tree("split");
+  git("-C", w.path, "update-index", "--split-index");
+  const admin = git("-C", w.path, "rev-parse", "--absolute-git-dir");
+  const shared = fs.readdirSync(admin).filter(n => n.startsWith("sharedindex.")).map(n => path.join(admin, n));
+  assert.ok(shared.length > 0);
+  const times = () => shared.map(f => fs.statSync(f, { bigint: true }).mtimeNs);
+  const before = times();
+  const global = path.join(dir, "global");
+  const trace = path.join(dir, "events");
+  git("config", "--file", global, "trace2.perfTarget", trace);
+  for (const extra of [{ GIT_TRACE2_EVENT: trace }, { GIT_TRACE: trace }, { GIT_CONFIG_GLOBAL: global }]) {
+    const r = run({ base, worktrees: [w] }, { ...process.env, ...extra });
+    assert.deepEqual(times(), before);
+    assert.equal(fs.existsSync(trace), false);
+    assert.equal(r.status, 0, r.stderr);
+    const row = JSON.parse(r.stdout).worktrees.find(x => x.path === w.path);
+    assert.equal(row.state, "HOLD");
+    assert.ok(row.reasons.includes("split-index"));
+  }
+});

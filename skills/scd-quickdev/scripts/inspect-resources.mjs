@@ -4,11 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 
 // A snapshot is never a cleanup permit. Never fetch objects or refresh the index.
+const gitEnv = { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_TERMINAL_PROMPT: "0" };
+for (const key of Object.keys(gitEnv)) {
+  if (/^GIT_TRACE/i.test(key)) delete gitEnv[key];
+}
+// Override trace targets inherited from system/global Git configuration too.
+Object.assign(gitEnv, { GIT_TRACE2: "0", GIT_TRACE2_EVENT: "0", GIT_TRACE2_PERF: "0" });
+
 function git(cwd, args, allowOne = false) {
   const result = spawnSync("git", ["--no-optional-locks", "--no-replace-objects",
     "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", ...args], {
     cwd, timeout: 30000, maxBuffer: 16 * 1024 * 1024,
-    env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_TERMINAL_PROMPT: "0" },
+    env: gitEnv,
     stdio: ["ignore", "pipe", "pipe"],
   });
   if (result.error || result.stderr?.length) throw new Error("Git 盘点不完整");
@@ -83,6 +90,12 @@ function linked(tree, common) {
 }
 
 function changes(cwd, reasons) {
+  // Even ls-files can touch sharedindex.*. Reject possible split indexes before reading them.
+  const admin = git(cwd, ["rev-parse", "--absolute-git-dir"]).slice(0, -1);
+  if (fs.readdirSync(admin).some(name => name.startsWith("sharedindex."))) {
+    reasons.push("split-index");
+    return;
+  }
   // A configured clean/process filter could run arbitrary programs during status.
   const keys = git(cwd, ["config", "--name-only", "-z", "--get-regexp", "^filter\\..*\\.(clean|process)$"], true);
   const filters = (keys ?? "").split("\0").filter(Boolean).flatMap(key => ["-c", key + "="]);
@@ -130,8 +143,8 @@ function inspect(input) {
     if (!baseline) reasons.push("base-unknown");
     if (tree.branch !== claim.branch) reasons.push("branch-changed");
     if (!tree.head || tree.head !== claim.head) reasons.push("head-changed");
-    if (trees.some((other, j) => other.path.startsWith(tree.path + path.sep) ||
-        (j > 0 && tree.path.startsWith(other.path + path.sep)))) reasons.push("nested");
+    if (trees.some(other => other.path.startsWith(tree.path + path.sep) ||
+        tree.path.startsWith(other.path + path.sep))) reasons.push("nested");
     if (!reasons.length) {
       try {
         if (!linked(tree, common)) {
