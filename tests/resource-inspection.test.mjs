@@ -442,3 +442,178 @@ test("C1/C2: run the documented stage inputs against the actual checkout", t => 
   git("branch", "-d", "fix/25");
   audit(run, cleanup, "cleanup", "CLEAR");
 });
+
+test("D1: two distinct deliveries cannot start against the same output", t => {
+  const { tree, inspect } = fixture(t);
+  const a = tree("build");
+  const b = tree("review");
+  const paths = [a.path, b.path];
+  const dispatch = target => inspect([a, b], { paths, coordination: {
+    issue: 11, operation: "build", writes: [a.path], owners: ["one"], intent: "run",
+    job: "new", effect: "none", monitor: "clear",
+    peers: [{ issue: 12, operation: "review", writes: [target] }],
+  } }).coordination;
+  assert.deepEqual(dispatch(a.path), { action: "DEFER", reason: "overlap" });
+  assert.equal(dispatch(b.path).action, "START");
+});
+
+test("D2: an advance after review invalidates the recorded head even if it has been merged", t => {
+  const { git, tree, inspect } = fixture(t);
+  const task = tree("topic");
+  const check = () => inspect([task]).worktrees.find(w => w.path === task.path);
+  assert.equal(check().state, "REVIEW");
+  git("-C", task.path, "commit", "--allow-empty", "-m", "late change");
+  git("merge", "--ff-only", task.branch);
+  const after = check();
+  assert.notEqual(after.head, task.head);
+  assert.equal(after.state, "HOLD");
+  assert.ok(after.reasons.includes("head-changed"));
+  assert.equal(git("-C", task.path, "rev-parse", "HEAD"), git("rev-parse", task.branch));
+});
+
+for (const [label, intent] of [
+  ["D3: a child acknowledges cancellation but remains alive", "cancelled"],
+  ["D5: the job finishes but its monitor is still polling", "finished"],
+]) {
+  test(label, async t => {
+    const { inspect, repo } = fixture(t);
+    const worker = intent === "cancelled" ? `
+      process.stdin.on("data", msg => {
+        if (msg.toString() === "cancel") process.stdout.write("cancelled");
+      });
+    ` : `
+      const fs = require("node:fs");
+      let reported = false;
+      const timer = setInterval(() => {
+        if (fs.existsSync("job.done") && !reported) {
+          process.stdout.write("finished");
+          reported = true;
+        }
+      }, 100);
+      process.stdin.on("end", () => clearInterval(timer)).resume();
+    `;
+    const child = spawn(process.execPath, ["-e", worker], { cwd: repo, stdio: ["pipe", "pipe", "inherit"] });
+    const closed = once(child, "close");
+    const pids = [child.pid];
+    const check = monitor => inspect([], { pids, cleanup: { branches: [] }, coordination: {
+      issue: 11, operation: "build", writes: ["build/output"], owners: ["one"], peers: [],
+      job: "stopped", effect: "none", intent, monitor,
+    } });
+    try {
+      if (intent === "cancelled") child.stdin.write("cancel");
+      else fs.writeFileSync(path.join(repo, "job.done"), "finished");
+      const [ack] = await once(child.stdout, "data", { signal: AbortSignal.timeout(10000) });
+      assert.equal(ack.toString(), intent);
+      const residual = check("clear");
+      assert.deepEqual(residual.processes, [{ pid: child.pid, state: "PRESENT" }]);
+      assert.equal(residual.coordination.action, "BLOCKED");
+      assert.equal(residual.cleanup.state, "BLOCKED");
+      assert.ok(residual.cleanup.reasons.includes("process"));
+    } finally {
+      child.stdin.end();
+      assert.deepEqual(await closed, [0, null]);
+    }
+    if (intent === "finished") {
+      const stale = check("running");
+      assert.equal(stale.coordination.reason, "monitor");
+      assert.equal(stale.cleanup.state, "BLOCKED");
+    }
+    const final = check("clear");
+    assert.deepEqual(final.processes, [{ pid: child.pid, state: "ABSENT" }]);
+    assert.equal(final.coordination.action, "STOPPED");
+    assert.equal(final.cleanup.state, "CLEAR");
+  });
+}
+
+test("D4: staged, unsaved, untracked and ignored work survives inspection", t => {
+  const { git, tree, inspect } = fixture(t);
+  const task = tree("draft");
+  const file = path.join(task.path, ".gitignore");
+  fs.writeFileSync(file, "private/\nstaged\n");
+  git("-C", task.path, "add", ".gitignore");
+  fs.appendFileSync(file, "unstaged\n");
+  fs.writeFileSync(path.join(task.path, "draft"), "unique");
+  fs.writeFileSync(path.join(task.path, "staged"), "ignored");
+  const row = inspect([task]).worktrees.find(w => w.path === task.path);
+  assert.equal(row.state, "HOLD");
+  assert.deepEqual(row.reasons.sort(), ["ignored", "tracked", "untracked"]);
+  assert.equal(git("-C", task.path, "show", ":.gitignore"), "private/\nstaged");
+  assert.equal(fs.readFileSync(file, "utf8"), "private/\nstaged\nunstaged\n");
+  assert.equal(fs.readFileSync(path.join(task.path, "draft"), "utf8"), "unique");
+  assert.equal(fs.readFileSync(path.join(task.path, "staged"), "utf8"), "ignored");
+});
+
+test("D6: a green self-test and a matching receipt cannot prove the real entry works", t => {
+  const { repo, base, head, git, run } = fixture(t);
+  git("switch", "-c", "candidate");
+  fs.writeFileSync(path.join(repo, "sum.mjs"), "export const sum = (a, b) => a + b;");
+  fs.writeFileSync(path.join(repo, "self.mjs"), `
+    import assert from "node:assert/strict";
+    import { sum } from "./sum.mjs";
+    assert.equal(sum(2, 3), 5);
+  `);
+  const commitEntry = args => {
+    fs.writeFileSync(path.join(repo, "cli.mjs"), `
+      import { sum } from "./sum.mjs";
+      const [a, b] = ${args};
+      console.log(sum(a, b));
+    `);
+    git("add", ".");
+    git("commit", "-m", "parse arguments with " + args);
+    return git("rev-parse", "HEAD");
+  };
+  const observe = (candidate, entry) => {
+    const output = execFileSync(process.execPath, [entry, "2", "3"], { cwd: repo, encoding: "utf8" }).trim();
+    const acceptance = { base: head, head: candidate, expectedEntry: "cli.mjs", observedEntry: entry };
+    const report = audit(run, { base, acceptance }, "acceptance", entry === "cli.mjs" ? "MATCH" : "BLOCKED");
+    return { receipt: report.acceptance, output };
+  };
+  const verifySum = candidate => {
+    const { output } = observe(candidate, "cli.mjs");
+    return { output, verdict: output === "5" ? "PASS" : "FAIL" };
+  };
+  const broken = commitEntry("process.argv.slice(2)");
+  assert.deepEqual(observe(broken, "self.mjs").receipt.reasons, ["entry"]);
+  assert.deepEqual(verifySum(broken), { output: "23", verdict: "FAIL" });
+  const fixed = commitEntry("process.argv.slice(2).map(Number)");
+  assert.notEqual(fixed, broken);
+  assert.deepEqual(verifySum(fixed), { output: "5", verdict: "PASS" });
+});
+
+test("D7: reclaim the merged task and authorized clean history but preserve unrelated work", t => {
+  const { git, tree, inspect } = fixture(t);
+  const task = tree("topic");
+  const older = { ...tree("prior"), scope: "history" };
+  const archived = { ...tree("archived"), scope: "history" };
+  const peer = tree("peer");
+  for (const w of [older, peer]) fs.writeFileSync(path.join(w.path, "note"), w.branch);
+  git("-C", task.path, "commit", "--allow-empty", "-m", "deliver");
+  task.head = git("rev-parse", task.branch);
+  git("merge", "--ff-only", task.head);
+  const check = () => inspect([task, older, archived], { cleanup: { branches: [] } });
+  const before = check();
+  assert.equal(before.cleanup.state, "BLOCKED");
+  for (const w of [archived, task]) {
+    assert.equal(before.worktrees.find(row => row.path === w.path).state, "REVIEW");
+    assert.equal(git("rev-parse", w.branch), w.head);
+    git("worktree", "remove", w.path);
+  }
+  git("branch", "-d", "archived");
+  assert.deepEqual(check().cleanup.reasons, ["branch"]);
+  git("branch", "-d", "topic");
+  const final = check();
+  assert.deepEqual(final.cleanup, { state: "CLEAR", reasons: [], history: [older.path, archived.path] });
+  assert.equal(final.worktrees.find(w => w.path === older.path).state, "HOLD");
+  assert.equal(final.worktrees.find(w => w.path === peer.path).state, "UNSCOPED");
+  const registered = git("worktree", "list", "--porcelain", "-z").split("\0");
+  for (const w of [archived, task]) {
+    assert.equal(final.worktrees.find(row => row.path === w.path).state, "UNREGISTERED");
+    assert.equal(fs.existsSync(w.path), false);
+    assert.equal(registered.includes("worktree " + w.path), false);
+  }
+  assert.equal(git("branch", "--list", "topic", "archived"), "");
+  for (const w of [older, peer]) {
+    assert.equal(git("rev-parse", w.branch), w.head);
+    assert.equal(fs.readFileSync(path.join(w.path, "note"), "utf8"), w.branch);
+  }
+});
