@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -184,4 +185,113 @@ test("A4: do not refresh shared index timestamps or emit Git tracing files", t =
     assert.equal(row.state, "HOLD");
     assert.ok(row.reasons.includes("split-index"));
   }
+});
+
+function coordinator(t) {
+  const { run } = fixture(t);
+  return (overrides, expected, pids = []) => {
+    const coordination = {
+      issue: 11, operation: "publish-a", writes: ["db/test", "host/a/port/8080"],
+      peers: [], owners: ["lane-a"], intent: "run", job: "new", effect: "none",
+      monitor: "clear", ...overrides,
+    };
+    const result = run({ coordination, pids });
+    const report = result.stdout && JSON.parse(result.stdout);
+    assert.equal(report?.coordination?.action, expected, JSON.stringify({ overrides, error: result.stderr }));
+    assert.equal(result.status, 0);
+    assert.deepEqual(Object.keys(report.coordination).sort(), ["action", "reason"]);
+    assert.ok(report.coordination.reason);
+    return report;
+  };
+}
+
+test("B1 P0: temporary conflicts cover duplicate issues, operations and nested write targets", t => {
+  const check = coordinator(t);
+  const peer = { issue: 12, operation: "publish-b", writes: ["db/test2"] };
+  for (const conflict of [
+    { issue: 11 }, { operation: "publish-a" }, { writes: ["host/a/port/8080"] },
+    { writes: ["db/test/table"] }, { writes: ["db"] },
+  ]) {
+    check({ peers: [peer, { ...peer, ...conflict }] }, "DEFER");
+  }
+  check({ peers: [peer] }, "START");
+  check({ peers: [{ ...peer, writes: [] }] }, "BLOCKED");
+  check({ writes: ["db/../db/test"] }, "BLOCKED");
+  check({ peers: undefined }, "BLOCKED");
+  check({ writes: ["unknown"] }, "BLOCKED");
+  check({ job: "stopped", peers: [{ ...peer, writes: ["DB/test"] }] }, "DEFER");
+});
+
+test("B2 P0: reconcile job and effect before retry, never replay after pause", t => {
+  const check = coordinator(t);
+  check({ job: "healthy" }, "FOLLOW", [process.pid]);
+  check({ job: "healthy", monitor: "running" }, "FOLLOW", [process.pid]);
+  check({ job: "stopped", effect: "applied" }, "VERIFY_ONLY");
+  check({ job: "stopped", effect: "partial" }, "BLOCKED");
+  check({ job: "stopped", effect: "unknown" }, "BLOCKED");
+  check({ job: "unknown" }, "BLOCKED");
+  check({ job: "stopped", effect: undefined }, "BLOCKED");
+  check({ intent: "paused", job: "healthy", monitor: "running" }, "PAUSED", [process.pid]);
+  check({ intent: "paused", job: "stopped" }, "PAUSED");
+  check({ intent: "paused", effect: "applied" }, "PAUSED");
+});
+
+test("B3 P0: cancellation and handoff require actual quiescence and one accountable owner", t => {
+  const check = coordinator(t);
+  const stopped = { job: "stopped" };
+  const cancelled = { ...stopped, intent: "cancelled" };
+  const report = check(cancelled, "BLOCKED", [process.pid]);
+  assert.deepEqual(report.processes, [{ pid: process.pid, state: "PRESENT" }]);
+  check({ ...cancelled, monitor: "running" }, "BLOCKED");
+  check({ ...cancelled, job: "unknown" }, "BLOCKED");
+  check(cancelled, "STOPPED");
+  check({ ...stopped, intent: "finished", monitor: "running" }, "BLOCKED");
+  check({ ...stopped, monitor: "unknown" }, "BLOCKED");
+  check({ ...stopped, owners: [] }, "BLOCKED");
+  check({ ...stopped, owners: ["old", "new"] }, "BLOCKED");
+  check(stopped, "BLOCKED", [process.pid]);
+  check({ ...stopped, owners: ["new"] }, "RETRY");
+});
+
+test("B1 P0: compare authorized local roots by segment and refuse aliases", t => {
+  const { dir, repo, run } = fixture(t);
+  const check = (target, paths, expected) => {
+    const coordination = {
+      issue: 11, operation: "build", writes: [repo],
+      peers: [{ issue: 12, operation: "check", writes: [target] }],
+      owners: ["lane-a"], intent: "run", job: "new", effect: "none", monitor: "clear",
+    };
+    const result = run({ paths, coordination });
+    assert.equal(result.stdout && JSON.parse(result.stdout).coordination.action, expected);
+  };
+  check(dir, [dir, repo], "DEFER");
+  const other = repo + "2";
+  check(other, [repo], "BLOCKED");
+  check(other, [repo, other], "START");
+  fs.symlinkSync(repo, other, "junction");
+  check(other, [repo, other], "BLOCKED");
+});
+
+test("B3: a live monitor contradicts a stop claim until the same PID is gone", async t => {
+  const check = coordinator(t);
+  const monitor = spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: ["pipe", "ignore", "ignore"] });
+  const closed = once(monitor, "close");
+  const finished = { job: "stopped", intent: "finished" };
+  try {
+    check(finished, "BLOCKED", [monitor.pid]);
+  } finally {
+    monitor.stdin.end();
+    assert.deepEqual(await closed, [0, null]);
+  }
+  const report = check(finished, "STOPPED", [monitor.pid]);
+  assert.equal(report.processes[0].state, "ABSENT");
+});
+
+test("B1: the documented Execute snapshot goes through the QuickDev inspector", t => {
+  const { run } = fixture(t);
+  const source = fs.readFileSync(new URL("../skills/scd-execute/references/execution-contract.md", import.meta.url), "utf8");
+  const example = source.split("## 派工查重与中断分流")[1].split("```json")[1].split("```")[0];
+  const result = run(JSON.parse(example));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).coordination, { action: "DEFER", reason: "overlap" });
 });
