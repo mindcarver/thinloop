@@ -29,7 +29,12 @@ function pathState(target) {
   try {
     for (const segment of target.slice(cursor.length).split(path.sep)) {
       cursor = path.join(cursor, segment);
-      if (fs.lstatSync(cursor).isSymbolicLink()) return "LINK";
+      const stat = fs.lstatSync(cursor);
+      if (stat.isSymbolicLink()) return "LINK";
+      if (!stat.isDirectory()) {
+        if (cursor !== target || !stat.isFile()) return "UNKNOWN";
+        if (stat.nlink !== 1) return "LINK";
+      }
     }
     return "PRESENT";
   } catch (error) {
@@ -108,8 +113,64 @@ function changes(cwd, reasons) {
   reasons.push(...flags);
 }
 
+// Compare the caller's live claims with each other and with this local snapshot.
+// This is advisory only. It never starts, retries, or cancels a job.
+function coordinate(input, paths, processes) {
+  const claimKeys = ["issue", "operation", "writes"];
+  const { issue, operation, writes, peers, owners, intent, job, effect, monitor } =
+    checked(input, [...claimKeys, "peers", "owners", "intent", "job", "effect", "monitor"]);
+  const blocked = reason => ({ action: "BLOCKED", reason });
+  if (intent === "paused") return { action: "PAUSED", reason: "await-resume" };
+  if (!Array.isArray(owners) || owners.length !== 1 || !identifier(owners[0])) return blocked("owner");
+  if (!["run", "cancelled", "finished"].includes(intent)) return blocked("intent");
+  if (!["new", "healthy", "stopped"].includes(job)) return blocked("job");
+  if (!["none", "applied"].includes(effect)) return blocked("reconcile-effect");
+  if (!["clear", "running"].includes(monitor)) return blocked("monitor");
+  if (job === "healthy" && intent === "run") {
+    if (processes.some(p => p.state !== "PRESENT")) return blocked("check-processes");
+    return { action: "FOLLOW", reason: "existing-job" };
+  }
+  if (monitor !== "clear") return blocked("monitor");
+  if (processes.some(p => p.state !== "ABSENT")) return blocked("check-processes");
+  if (intent !== "run") {
+    return job === "stopped" ? { action: "STOPPED", reason: intent } : blocked("check-stop");
+  }
+  if (effect === "applied") return { action: "VERIFY_ONLY", reason: "already-applied" };
+
+  function identifier(value) {
+    return typeof value === "string" && value.length > 0 && value.trim() === value &&
+      !value.includes("\0") && value.toLowerCase() !== "unknown";
+  }
+  function target(value) {
+    if (!identifier(value)) return false;
+    if (path.isAbsolute(value)) {
+      return paths.some(p => p.path === value && ["PRESENT", "ABSENT"].includes(p.state));
+    }
+    return !value.includes("\\") &&
+      value.split("/").every(part => identifier(part) && part !== "." && part !== "..");
+  }
+  function valid(claim) {
+    return Number.isSafeInteger(claim.issue) && claim.issue > 0 && identifier(claim.operation) &&
+      Array.isArray(claim.writes) && claim.writes.length > 0 && claim.writes.every(target);
+  }
+  // Compare by segment, conservatively serializing case and Unicode variants.
+  const key = value => value.replaceAll("\\", "/").normalize().toLowerCase().replace(/\/$/, "") + "/";
+  if (!valid(input) || !Array.isArray(peers) || !peers.every(peer => valid(checked(peer, claimKeys)))) {
+    return blocked("check-targets");
+  }
+  const targets = writes.map(key);
+  for (const peer of peers) {
+    if (peer.issue === issue || key(peer.operation) === key(operation)) return { action: "DEFER", reason: "duplicate" };
+    if (peer.writes.map(key).some(b => targets.some(a => a.startsWith(b) || b.startsWith(a)))) {
+      return { action: "DEFER", reason: "overlap" };
+    }
+  }
+  return job === "new" ? { action: "START", reason: "isolated" } : { action: "RETRY", reason: "no-effect" };
+}
+
 function inspect(input) {
-  const { base, worktrees = [], paths = [], pids = [] } = checked(input, ["base", "worktrees", "paths", "pids"]);
+  const { base, worktrees = [], paths = [], pids = [], coordination } =
+    checked(input, ["base", "worktrees", "paths", "pids", "coordination"]);
   if (![worktrees, paths, pids].every(Array.isArray) ||
       pids.some(pid => !Number.isInteger(pid) || pid < 1 || pid > 2147483647) ||
       (base !== undefined && (typeof base !== "string" || !/^refs\/(heads|remotes)\//.test(base)))) {
@@ -165,9 +226,11 @@ function inspect(input) {
     results.push({ path: claim.path, scope: claim.scope, branch: null, head: null,
       state: "UNREGISTERED", reasons: ["check-path"] });
   }
-  return { base: baseline, worktrees: results, branches,
+  const report = { base: baseline, worktrees: results, branches,
     paths: paths.map(p => ({ path: p, state: pathState(exactPath(p)) })),
     processes: pids.map(pid => ({ pid, state: processState(pid) })) };
+  if (coordination !== undefined) report.coordination = coordinate(coordination, report.paths, report.processes);
+  return report;
 }
 
 try {
