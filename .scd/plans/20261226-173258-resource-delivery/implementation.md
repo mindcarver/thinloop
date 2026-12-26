@@ -1,8 +1,8 @@
 ---
-status: draft
+status: approved
 version: 1
 created_at: 2026-12-26T17:32:58+08:00
-updated_at: 2026-12-26T17:32:58+08:00
+updated_at: 2026-12-26T17:34:55+08:00
 ---
 
 # 交付与验证
