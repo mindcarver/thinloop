@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+// A snapshot is never a cleanup permit. Never fetch objects or refresh the index.
+const gitEnv = { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_TERMINAL_PROMPT: "0" };
+for (const key of Object.keys(gitEnv)) {
+  if (/^GIT_TRACE/i.test(key)) delete gitEnv[key];
+}
+// Override trace targets inherited from system/global Git configuration too.
+Object.assign(gitEnv, { GIT_TRACE2: "0", GIT_TRACE2_EVENT: "0", GIT_TRACE2_PERF: "0" });
+
+function git(cwd, args, allowOne = false) {
+  const result = spawnSync("git", ["--no-optional-locks", "--no-replace-objects",
+    "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", ...args], {
+    cwd, timeout: 30000, maxBuffer: 16 * 1024 * 1024,
+    env: gitEnv,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.error || result.stderr?.length) throw new Error("Git 盘点不完整");
+  if (allowOne && result.status === 1) return null;
+  if (result.status !== 0) throw new Error("Git 盘点失败");
+  return new TextDecoder("utf-8", { fatal: true }).decode(result.stdout);
+}
+
+function pathState(target) {
+  let cursor = path.parse(target).root;
+  try {
+    for (const segment of target.slice(cursor.length).split(path.sep)) {
+      cursor = path.join(cursor, segment);
+      if (fs.lstatSync(cursor).isSymbolicLink()) return "LINK";
+    }
+    return "PRESENT";
+  } catch (error) {
+    return error.code === "ENOENT" ? "ABSENT" : "UNKNOWN";
+  }
+}
+
+function processState(pid) {
+  try {
+    process.kill(pid, 0); // Signal 0 probes existence without stopping the process.
+    return "PRESENT";
+  } catch (error) {
+    return error.code === "ESRCH" ? "ABSENT" : "UNKNOWN";
+  }
+}
+
+function checked(input, keys) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => !keys.includes(key))) throw new Error("无效的登记字段");
+  return input;
+}
+
+function exactPath(p) {
+  if (typeof p !== "string" || !path.isAbsolute(p) || p.includes("\0") || path.resolve(p) !== p) {
+    throw new Error("需要规范化绝对路径");
+  }
+  return p;
+}
+
+function registry() {
+  return git(".", ["worktree", "list", "--porcelain", "-z"]).split("\0\0").filter(Boolean).map(record => {
+    const fields = new Map(record.split("\0").map(field => {
+      const split = field.indexOf(" ");
+      return split < 0 ? [field, ""] : [field.slice(0, split), field.slice(split + 1)];
+    }));
+    return {
+      path: path.normalize(fields.get("worktree")), branch: fields.get("branch") ?? null,
+      head: fields.get("HEAD") ?? null, locked: fields.has("locked"), prunable: fields.has("prunable"),
+    };
+  });
+}
+
+// A copied linked-worktree .git file may still point at a sibling with the same HEAD.
+function linked(tree, common) {
+  const marker = path.join(tree.path, ".git");
+  if (pathState(marker) !== "PRESENT" || !fs.lstatSync(marker).isFile()) return false;
+  const pointer = fs.readFileSync(marker, "utf8").replace(/\r?\n$/, "");
+  if (!pointer.startsWith("gitdir: ")) return false;
+  const admin = path.resolve(tree.path, pointer.slice(8));
+  const back = path.join(admin, "gitdir");
+  if (path.dirname(admin) !== path.join(common, "worktrees") || pathState(back) !== "PRESENT" ||
+      !fs.lstatSync(back).isFile()) return false;
+  const target = fs.readFileSync(back, "utf8").replace(/\r?\n$/, "");
+  return path.resolve(admin, target) === marker &&
+    path.normalize(git(tree.path, ["rev-parse", "--show-toplevel"]).slice(0, -1)) === tree.path &&
+    git(tree.path, ["rev-parse", "HEAD"]).trim() === tree.head &&
+    (git(tree.path, ["symbolic-ref", "-q", "HEAD"], true)?.trim() ?? null) === tree.branch;
+}
+
+function changes(cwd, reasons) {
+  // Even ls-files can touch sharedindex.*. Reject possible split indexes before reading them.
+  const admin = git(cwd, ["rev-parse", "--absolute-git-dir"]).slice(0, -1);
+  if (fs.readdirSync(admin).some(name => name.startsWith("sharedindex."))) {
+    reasons.push("split-index");
+    return;
+  }
+  // A configured clean/process filter could run arbitrary programs during status.
+  const keys = git(cwd, ["config", "--name-only", "-z", "--get-regexp", "^filter\\..*\\.(clean|process)$"], true);
+  const filters = (keys ?? "").split("\0").filter(Boolean).flatMap(key => ["-c", key + "="]);
+  const index = git(cwd, ["ls-files", "-v", "--stage", "-z"]).split("\0");
+  if (index.some(line => /^[a-zS] |^. (120000|160000) /.test(line))) reasons.push("special-index");
+  const rows = git(cwd, [...filters, "status", "--porcelain=v1", "--no-renames",
+    "--ignored=matching", "--untracked-files=normal", "--ignore-submodules=all", "-z"]).split("\0");
+  const flags = new Set(rows.filter(Boolean).map(row =>
+    row.startsWith("!!") ? "ignored" : row.startsWith("??") ? "untracked" : "tracked"));
+  reasons.push(...flags);
+}
+
+function inspect(input) {
+  const { base, worktrees = [], paths = [], pids = [] } = checked(input, ["base", "worktrees", "paths", "pids"]);
+  if (![worktrees, paths, pids].every(Array.isArray) ||
+      pids.some(pid => !Number.isInteger(pid) || pid < 1 || pid > 2147483647) ||
+      (base !== undefined && (typeof base !== "string" || !/^refs\/(heads|remotes)\//.test(base)))) {
+    throw new Error("无效的资源登记或基准引用");
+  }
+  const claims = new Map();
+  for (const item of worktrees) {
+    const { path: target, scope } = checked(item, ["path", "branch", "head", "scope"]);
+    if (!["task", "history"].includes(scope) || claims.has(exactPath(target))) {
+      throw new Error("工作树归属不明或重复登记");
+    }
+    claims.set(target, item);
+  }
+  const trees = registry();
+  const branches = git(".", ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes"])
+    .split("\n").filter(Boolean).map(row => {
+      const [ref, head] = row.split(" ");
+      return { ref, head };
+    });
+  const baseline = branches.find(b => b.ref === base) ?? null;
+  const common = git(".", ["rev-parse", "--path-format=absolute", "--git-common-dir"]).slice(0, -1);
+  const protectedBranch = base?.replace(/^refs\/remotes\/[^/]+\//, "refs/heads/");
+  const results = trees.map((tree, i) => {
+    const claim = claims.get(tree.path);
+    if (!claim) return { ...tree, scope: null, state: "UNSCOPED", reasons: [] };
+    claims.delete(tree.path);
+    const reasons = [];
+    if (!i || tree.branch === protectedBranch) reasons.push("protected");
+    if (tree.locked) reasons.push("locked");
+    if (tree.prunable) reasons.push("prunable");
+    if (!baseline) reasons.push("base-unknown");
+    if (tree.branch !== claim.branch) reasons.push("branch-changed");
+    if (!tree.head || tree.head !== claim.head) reasons.push("head-changed");
+    if (trees.some(other => other.path.startsWith(tree.path + path.sep) ||
+        tree.path.startsWith(other.path + path.sep))) reasons.push("nested");
+    if (!reasons.length) {
+      try {
+        if (!linked(tree, common)) {
+          reasons.push("path-mismatch");
+        } else {
+          if (git(".", ["merge-base", "--is-ancestor", tree.head, baseline.head], true) === null) {
+            reasons.push("not-ancestor");
+          }
+          changes(tree.path, reasons);
+        }
+      } catch {
+        reasons.push("inspection-incomplete");
+      }
+    }
+    return { ...tree, scope: claim.scope, state: reasons.length ? "HOLD" : "REVIEW", reasons };
+  });
+  for (const claim of claims.values()) {
+    results.push({ path: claim.path, scope: claim.scope, branch: null, head: null,
+      state: "UNREGISTERED", reasons: ["check-path"] });
+  }
+  return { base: baseline, worktrees: results, branches,
+    paths: paths.map(p => ({ path: p, state: pathState(exactPath(p)) })),
+    processes: pids.map(pid => ({ pid, state: processState(pid) })) };
+}
+
+try {
+  for (const key of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"]) {
+    if (process.env[key] !== undefined) throw new Error("Git 环境重定向");
+  }
+  if (process.argv.length !== 2) throw new Error("仅支持标准输入 JSON");
+  const data = process.stdin.isTTY ? "" : fs.readFileSync(0, "utf8").trim();
+  process.stdout.write(JSON.stringify(inspect(data ? JSON.parse(data) : {})) + "\n");
+} catch (error) {
+  process.stderr.write(error instanceof SyntaxError ? "无效的 JSON\n" : "资源盘点失败，请核对仓库与登记信息\n");
+  process.exitCode = 1;
+}

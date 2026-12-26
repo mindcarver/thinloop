@@ -321,7 +321,10 @@ test("quickdev makes task-owned branch and worktree cleanup a closing gate", () 
   assert.match(combined, /显式删除远端任务分支/);
   assert.match(combined, /不得仅依赖.*--delete-branch/);
   assert.match(combined, /工作树.*不存在[\s\S]*本地任务分支.*不存在[\s\S]*远端任务分支.*不存在/);
-  assert.match(combined, /不得扫描或删除.*历史|不得清理.*无关/);
+  assert.match(combined, /主动检查同仓库历史/);
+  assert.match(combined, /不得清理.*无关.*兄弟通道.*其他用户/);
+  assert.match(combined, /历史.*不阻止.*关单/);
+  assert.match(combined, /resource-management\.md/);
 });
 
 
