@@ -64,6 +64,8 @@ Agent 负责工程验收：
 
 任何任务自有必清资源仍存在、终态未验证或清理失败，都阻止最终交付状态闭合和关闭 Issue。不要用“稍后清理”把它降级为非阻塞剩余工作。
 
+**可选 GitHub Projects 投影同步（best-effort）：** 若目标仓库 `AGENTS.md` 或所属 Initiative 的 `## 项目看板（可选）` 已显式配置 GitHub Projects v2，在交付进入 PR 评审或完成关闭后可按 `scd-project` 契约尽力同步对应 Issue 的派生状态（调用前检查 `gh` 的 `project` scope）；未配置、缺权限或命令失败仅记录提示，绝不阻塞合并、三本账闭合或关闭 Issue。
+
 ## 人工合并门
 
 以下变更合并前需要明确人工确认：

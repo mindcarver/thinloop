@@ -12,6 +12,7 @@
 | UX 与 Architecture 产物 | 已确认产品契约内的体验与技术设计 |
 | 拉取请求和验收证据 | 实施、工程检查和交付证明 |
 | 已验证依赖图快照 | 从实时跟踪器状态派生的就绪视图 |
+| GitHub Projects v2 看板（可选） | 非权威派生/只读投影视图，仅用于看板筛选与跨 Initiative 总览；不替代 Initiative JSON 或实时 Issue/PR |
 
 不要把 PRD 复制到 Initiative，不要把完整子验收复制到 Initiative，计划负责方案及批准版本，Initiative负责执行拓扑与验收追踪。Initiative 链接已确认产品契约和子 Issues；每个子 Issue 对 QuickDev 保持自包含。
 
@@ -69,6 +70,12 @@
 ## 当前 READY
 
 - 无
+
+## 项目看板（可选）
+
+- Project：`<URL 或编号 #number>`
+- Owner：`<org-or-user>`
+- 同步模式：best-effort 只读投影（非权威）
 
 ## 集成或发布门
 
@@ -290,6 +297,26 @@ node skills/scd-project/scripts/validate-project-graph.mjs \
 
 它的验收应通过组装后系统的外部衔接点，验证端到端行为、迁移、共享契约兼容性、可观测性或发布就绪度。不得通过汇总子节点复选框推断项目 PASS。
 
+## GitHub Projects 可选投影视图
+
+GitHub Projects v2 仅作为多交付项目或跨 Initiative 协作的**可选、非权威只读投影视图**，用于看板分组、表格筛选与总览展示。
+
+- **权威边界与 Schema 不变**：`Initiative` 的 `交付图` JSON、实时 Delivery Issues、PR 与独立验收仍是唯一权威状态源。不得把看板列状态当作 `READY`、`DONE` 或人工门依据；不改变 `scripts/validate-project-graph.mjs` 的 JSON Schema 字段集合（不得新增 `projectUrl`、`boardStatus` 等未知字段）。
+- **显式 Opt-in**：仅当目标仓库 `AGENTS.md` 显式声明目标 Project（`Owner` 与 Project URL/编号）、Initiative 填写了 `## 项目看板（可选）`，或用户明确要求创建/关联 Project 时触发；未配置且未明确要求时默认跳过，严禁擅自自动创建 Project。
+- **权限检查与失败降级（best-effort）**：调用 `gh project` 前必须检查当前 `gh` 登录态与 token 是否具备 `project` scope（如 `gh auth status`）。缺失时提示用户执行 `gh auth refresh -s project` 并跳过；无权限、离线、API 限流或命令失败时仅记录脱敏提示与未同步项，绝不阻断 Initiative/Delivery Issue 持久化、依赖图校验、波次执行、合并或关单。
+- **最小派生字段映射**（看板字段只从权威来源单向投影，禁止人工拖动看板列反向覆盖 DAG 或 Issue）：
+
+| 投影字段 | 派生来源 |
+|---|---|
+| `Initiative` | 所属 Initiative Issue（如 `#<number>`） |
+| `Node ID` | 交付图节点稳定 `id` |
+| `派生状态` | `PLANNED` / `BLOCKED` / `READY` / `IN_PROGRESS` / `DONE`（`IN_PROGRESS` 仅在存在实时开放 PR 或活跃交付通道时投影） |
+| `依赖摘要` | 节点 `dependsOn` 对应上游 Issue 编号或 `无` |
+| `PR 关联` | 实时关联 PR 编号或 URL |
+
+- **全链路同步时机**：`scd-project` 在创建/关联/重规划时可选挂载并同步初始或变更字段；`scd-execute` 在波次启动、合并解锁与图重算后按 best-effort 刷新；`scd-quickdev` 在进入交付/PR 评审/关单后按 best-effort 刷新；`scd-next` 仅作只读核查，严禁修改看板或凭看板列推断状态。
+- **明确禁止**：不得把 GitHub Projects 作为第二需求库、状态库或任务调度器；不得因看板不同步或同步失败阻断任何主流程门禁。
+
 ## 重新规划
 
 任何就绪报告前：
@@ -300,7 +327,7 @@ node skills/scd-project/scripts/validate-project-graph.mjs \
 4. 重建并验证依赖图快照；
 5. 更新 Initiative 图版本和受影响子节点的协调字段；
 6. 新图版本、依赖边或共享技术方案等实质变化也须确认，即使产品行为不变；已批准图内操作不重复询问；
-7. 报告 READY 节点和精确 BLOCKED 原因。
+7. 报告 READY 节点和精确 BLOCKED 原因；若已启用可选 GitHub Projects 投影，按 best-effort 同步变更项（缺权限或失败仅记录提示，不阻断）。
 
 不要维护第二套长期执行状态。未来外部执行器必须从相同 Initiative、Delivery Issues、拉取请求和验收证据重建视图。
 
