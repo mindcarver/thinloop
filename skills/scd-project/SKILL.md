@@ -56,9 +56,9 @@ description: "在实施前把跨越多个可独立验证交付的已确认项目
 
 ## 持久化 Initiative 与 Delivery Issues
 
-随后创建/更新中文 Initiative Issue 与已确认中文 Delivery Issues，回写规范依赖图与子节点协调字段并重验快照，报告 READY/BLOCKED 集合后停止（保存持久计划引用，不建 Wiki、分支、工作树、PR 或实施清单；跟踪器不可用时报告阻塞，不用 `.scd/specs/` 替代）。
+随后创建/更新中文 Initiative Issue 与已确认中文 Delivery Issues，回写规范依赖图与子节点协调字段并重验快照，报告 READY/BLOCKED 集合后停止（保存持久计划引用，不建 Wiki、分支、工作树、PR 或实施清单；跟踪器不可用时报告阻塞，不用 `.scd/specs/` 替代）。若目标仓库 `AGENTS.md` 或 Initiative 的 `## 项目看板（可选）` 显式配置了 GitHub Projects v2，或用户明确要求创建/关联看板，可按 `references/project-contract.md` 的「GitHub Projects 可选投影视图」辅助挂载并写入初始派生字段；未配置且未要求时不自动创建。调用前必须检查 `gh` 是否具备 `project` scope（缺失提示 `gh auth refresh -s project`）；无权限、离线或命令失败均只记录提示并降级跳过，不阻断 Issue 与 DAG 持久化，也不得将看板作为权威状态源或修改 `validate-project-graph.mjs` 的 JSON Schema。
 
-依赖完成、契约变化或切片过宽时重新规划：重读实时事实，节点/边/共享决策变化时递增图版本并更新受影响子节点（保留稳定验收 ID 与不受影响 DONE 证据，清理过时 PLANNED 节点）。新图版本、依赖边或共享技术方案等实质变化，即使产品行为不变也须展示差异并再次确认；已批准图内操作不重复询问。只问状态、就绪度或下一步而不改图时，路由至 `scd-next`。
+依赖完成、契约变化或切片过宽时重新规划：重读实时事实，节点/边/共享决策变化时递增图版本并更新受影响子节点（保留稳定验收 ID 与不受影响 DONE 证据，清理过时 PLANNED 节点）；若已启用可选 GitHub Projects 投影，图版本更新后按 best-effort 同步变更项（失败仅记提示不阻断）。新图版本、依赖边或共享技术方案等实质变化，即使产品行为不变也须展示差异并再次确认；已批准图内操作不重复询问。只问状态、就绪度或下一步而不改图时，路由至 `scd-next`。
 
 ## 交接，但不运行执行循环
 

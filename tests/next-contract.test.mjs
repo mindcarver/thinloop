@@ -78,3 +78,11 @@ test("Project and Execute route status-only requests to Next", () => {
   assert.match(project, /状态[\s\S]*`scd-next`|`scd-next`[\s\S]*状态/s);
   assert.match(execute, /只要求报告进度[\s\S]*`scd-next`/s);
 });
+
+test("Next treats GitHub Projects v2 boards as non-authoritative and read-only", () => {
+  const contract = read("skills/scd-next/references/status-contract.md");
+
+  assert.match(contract, /GitHub Projects v2 看板（若存在）仅作非权威派生参考视图/);
+  assert.match(contract, /不得凭看板列推断 `READY` 或 `DONE`/);
+  assert.match(contract, /项目图或 GitHub Projects 看板/);
+});

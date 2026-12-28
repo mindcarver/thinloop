@@ -227,3 +227,70 @@ test("project blocks READY on cross-artifact gaps and routes back by owner witho
     /nodes\[0\] has unknown field: crossReadiness/,
   );
 });
+
+test("project defines optional non-authoritative GitHub Projects v2 projection without changing graph schema", () => {
+  const skill = read("skills/scd-project/SKILL.md");
+  const contract = read(
+    "skills/scd-project/references/project-contract.md",
+  );
+
+  assert.match(skill, /GitHub Projects v2/);
+  assert.match(skill, /## 项目看板（可选）/);
+  assert.match(skill, /未配置且未要求时不自动创建/);
+  assert.match(skill, /project` scope/);
+  assert.match(skill, /gh auth refresh -s project/);
+  assert.match(skill, /best-effort/);
+  assert.match(skill, /不阻断 Issue 与 DAG 持久化/);
+  assert.match(skill, /不得将看板作为权威状态源/);
+
+  assert.match(contract, /## GitHub Projects 可选投影视图/);
+  assert.match(contract, /## 项目看板（可选）/);
+  assert.match(contract, /非权威派生\/只读投影视图/);
+  assert.match(contract, /不得把看板列状态当作 `READY`、`DONE` 或人工门依据/);
+  assert.match(contract, /严禁擅自自动创建 Project/);
+  assert.match(contract, /gh auth refresh -s project/);
+  assert.match(contract, /`IN_PROGRESS`/);
+  assert.match(contract, /`Initiative`/);
+  assert.match(contract, /`Node ID`/);
+  assert.match(contract, /`派生状态`/);
+  assert.match(contract, /`依赖摘要`/);
+  assert.match(contract, /`PR 关联`/);
+  assert.match(contract, /禁止人工拖动看板列反向覆盖 DAG 或 Issue/);
+
+  for (const field of ["projectUrl", "boardStatus"]) {
+    assert.throws(
+      () =>
+        validateProjectGraph({
+          schemaVersion: 1,
+          revision: 1,
+          nodes: [
+            {
+              id: "orders-list",
+              issue: 201,
+              contract: "approved",
+              delivery: "open",
+              humanGate: "clear",
+              dependsOn: [],
+              blockers: [],
+              [field]: "https://example.com/project",
+            },
+          ],
+        }),
+      new RegExp(`nodes\\[0\\] has unknown field: ${field}`),
+    );
+  }
+});
+
+test("execute and quickdev sync optional GitHub Projects projection as best-effort", () => {
+  const execute = read("skills/scd-execute/SKILL.md");
+  const release = read("skills/scd-quickdev/references/release-contract.md");
+
+  assert.match(execute, /可选 GitHub Projects 投影/);
+  assert.match(execute, /best-effort/);
+  assert.match(execute, /project` scope/);
+  assert.match(execute, /不阻断执行、合并或下一波次/);
+
+  assert.match(release, /可选 GitHub Projects 投影同步（best-effort）/);
+  assert.match(release, /project` scope/);
+  assert.match(release, /绝不阻塞合并、三本账闭合或关闭 Issue/);
+});
