@@ -46,3 +46,5 @@
 - 复核实际断言和执行报告。测试名、覆盖率与测试数量可以帮助定位，结论取决于相关检查是否到达目标路径并观察到预期结果。
 
 灵感来自 [BMAD 的冻结情景矩阵](https://github.com/bmad-code-org/BMAD-METHOD/blob/e435a22574fe55722841086e5566420178b98df3/skills/method/bmad-build/plan-template.md) 和 [TEA 的测试层选择](https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise/blob/0a2a3c3c0e27432b84731ea6844de7c17432518c/skills/bmod-tea/knowledge/test-levels-framework.md)。
+
+消费仓库需沉淀冷启动活验证流程时，按需查阅 [项目级活验证技能引导](project-verify-skill.md)。
