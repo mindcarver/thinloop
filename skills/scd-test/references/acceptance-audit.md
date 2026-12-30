@@ -44,5 +44,6 @@
 - **机器门禁主结论保持 `PASS`、`FAIL` 或 `BLOCKED`**：一项已观察到的行为与批准预期矛盾就判 `FAIL`（同时存在缺证项时，仍单列其阻塞原因）。没有已确认的违背但一项必需行为无法验证（或存在违规豁免）时判 `BLOCKED`。所有 `P0` 与可测必需项都得到与目标匹配的直接证据、且任何单项豁免均符合下方受控 `WAIVED` 规则时才判 `PASS`。
 - **受控人工豁免 `WAIVED`（仅限单项状态）**：严格限定**仅适用于非 `P0`、非高风险门**的外部环境或外部依赖暂时不可测项，且必须完整记录 **缺失原因、残留风险、补测/跟踪条件及用户显式批准依据**。**严禁对 `P0` 关键行为、高风险人工门或未获用户明示批准的缺口使用 `WAIVED`**；**严禁把已观察到的违背（`FAIL`）伪装成 `WAIVED`**；验收者不得替用户批准豁免，且仍不得把 `UNVERIFIED` 或部分验证行为提升为 `PASS`。
 - 在报告末尾列出实际缺口、合法 `WAIVED` 项的残留风险与补测条件及复验条件。QuickDev 验收结果交给现有发布门，单独审查返回证据报告。验收过程中保持候选代码、已批准预期和外部交付状态不变。
+- 候选相对验收 SHA 漂移时，按 QuickDev 发布契约「验收结论的失效判定」处理（`node scripts/verdict-drift.mjs`）：`SAME_PATCH` 沿用，`NON_CODE_DRIFT` 沿用并列出噪声文件，`REVERIFY` 重验受影响项。验收者必须 grep diff 找放宽门禁动作（提高阈值、新增 allowlist/ignore/skip、禁用或跳过检查、弱化 lint/类型/分支保护）并单列；放宽项无根 agent 在 Issue 的 countersign 不得 `PASS`。
 
 方法参考 [BMAD 对照意图和验证缺口的审查](https://github.com/bmad-code-org/BMAD-METHOD/blob/e435a22574fe55722841086e5566420178b98df3/skills/method/bmad-build/customize.toml) 及 [TEA 的逐条断言追溯](https://github.com/bmad-code-org/bmad-method-test-architecture-enterprise/blob/0a2a3c3c0e27432b84731ea6844de7c17432518c/skills/bmad-tea-trace/steps-c/step-03-map-criteria.md)。

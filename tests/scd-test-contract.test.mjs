@@ -42,6 +42,16 @@ test("A1: independent acceptance enforces Blind-First two-step order (blind veri
   }
 });
 
+test("acceptance audit routes verdict drift through the QuickDev release rule and requires countersign for relaxed gates", () => {
+  const audit = read("skills/scd-test/references/acceptance-audit.md");
+  const evidence = audit.split("## 证据与结论")[1];
+  assert.match(evidence, /验收 SHA 漂移.*验收结论的失效判定/);
+  assert.match(evidence, /node scripts\/verdict-drift\.mjs/);
+  for (const state of ["SAME_PATCH", "NON_CODE_DRIFT", "REVERIFY"]) assert.match(evidence, new RegExp(state));
+  assert.match(evidence, /grep diff 找放宽门禁动作/);
+  assert.match(evidence, /countersign 不得 `PASS`/);
+});
+
 test("A1: acceptance audit and release contract enforce all 5 test-review anti-pattern gates", () => {
   const audit = read("skills/scd-test/references/acceptance-audit.md");
   const release = read("skills/scd-quickdev/references/release-contract.md");

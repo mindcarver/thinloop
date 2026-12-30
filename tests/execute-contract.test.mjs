@@ -135,3 +135,16 @@ test("A3: stale completion, missing acceptance and unmerged PRs fail closed on r
   assert.match(audit, /新增.*保留.*正式替代.*验收 ID/);
   assert.match(audit, /上游产物.*缺.*BLOCKED/);
 });
+
+test("A4: stale PASS cannot pass and points to the QuickDev verdict drift rule", () => {
+  const contract = read("skills/scd-execute/references/execution-contract.md");
+  assert.match(contract, /旧 `PASS` 不能放行（漂移判定见 QuickDev 发布契约「验收结论的失效判定」）/);
+});
+
+test("execute channel contract defers sub-channel kickoff to the QuickDev operator contract", () => {
+  const contract = read("skills/scd-execute/references/execution-contract.md");
+  const channel = contract.split("## 通道契约")[1].split("## 串行合并协议")[0];
+  assert.match(channel, /通道启动派发给 QuickDev 子通道时，kickoff 第一行必须是『先读 <[^>]*operator-contract\.md 的绝对路径>，再做任何事』/);
+  assert.match(channel, /\[操作者契约\]\(\.\.\/\.\.\/scd-quickdev\/references\/operator-contract\.md\)/);
+  assert.ok(fs.existsSync(path.join(root, "skills/scd-quickdev/references/operator-contract.md")));
+});
