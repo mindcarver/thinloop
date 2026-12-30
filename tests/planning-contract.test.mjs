@@ -109,3 +109,15 @@ test('persistent reachability supports Squash-Merge-only repos and blocks when m
   assert.doesNotMatch(release, /若只能用丢失该历史的squash\/rebase，停止/);
   assert.match(release, /不得擅自创建 tag 或改保护/);
 });
+
+test('planning checklist wires dispatched sub-agents to the operator contract', () => {
+  const checklist = contract.split('## 开工与合并前清单')[1].split('## 批准版本的持久可达性')[0];
+  const operator = read('skills/scd-quickdev/references/operator-contract.md');
+  assert.match(checklist, /派发实施或验收子 agent 时，kickoff 第一行必须是『先读 <[^>]*operator-contract\.md 的绝对路径>，再做任何事』/);
+  assert.match(checklist, /\[操作者契约\]\(operator-contract\.md\)/);
+  assert.ok(fs.statSync(new URL('skills/scd-quickdev/references/operator-contract.md', root)).isFile());
+  assert.equal((operator.match(/^\d+\. /gm) ?? []).length, 9);
+  for (const phrase of ['操作者', 'bar 就是全部的 bar', '不调用会向人弹问', '绕过派发者', '先读', '系统根']) {
+    assert.ok(operator.includes(phrase), `operator-contract missing: ${phrase}`);
+  }
+});
