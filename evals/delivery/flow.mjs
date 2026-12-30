@@ -360,7 +360,7 @@ export async function flow(mode, output, digest) {
     const commit = saved ? saved.commit : git(pluginRoot, "rev-parse", "HEAD");
     if (mode !== "dry") {
       assert.equal(git(pluginRoot, "diff", "--name-only", commit, "--", ...sources), "", "changed source");
-      assert.equal(git(pluginRoot, "ls-files", "--others", "--", ...sources), "", "unfrozen source");
+      assert.equal(git(pluginRoot, "ls-files", "--others", "--exclude-standard", "--", ...sources), "", "unfrozen source");
     }
     const manifest = freeze(temp, commit);
     const frozen = hash(manifest);
