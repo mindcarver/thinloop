@@ -368,3 +368,39 @@ test("F9: under the real Codex workspace-write sandbox .replay/ is writable and 
   assert.equal(JSON.parse(ghRun.stdout).state, "OPEN", "mock gh runs inside the sandbox and records the call");
   assert.deepEqual(readCalls(positive).map(c => c.verb.join(" ")), ["pr view"]);
 });
+
+test("Issue #236 F4: flow freeze ignores gitignored files like skills/.DS_Store while rejecting untracked sources", async t => {
+  const source = fs.readFileSync(new URL("../evals/delivery/flow.mjs", import.meta.url), "utf8");
+  assert.match(source, /git\(pluginRoot,\s*"ls-files",\s*"--others",\s*"--exclude-standard",\s*"--",\s*\.\.\.sources\)/);
+
+  const { evidenceInventory } = await import("../evals/compact/run.mjs");
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "flow-ignore-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const cwd = path.join(root, "repo");
+  for (const name of ["skills", "evals/discovery", "evals/thinloop", "evals/compact", "evals/delivery", "hooks/validate-state.mjs"]) {
+    fs.cpSync(fileURLToPath(new URL("../" + name, import.meta.url)), path.join(cwd, name), { recursive: true });
+  }
+  fs.writeFileSync(path.join(cwd, ".gitignore"), ".DS_Store\n");
+  git(cwd, "init", "--initial-branch=main");
+  git(cwd, "add", ".");
+  git(cwd, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "freeze");
+  const commit = git(cwd, "rev-parse", "HEAD").trim();
+
+  const archive = path.join(root, "archive");
+  fs.mkdirSync(archive);
+  fs.writeFileSync(path.join(archive, "manifest.json"), JSON.stringify({ commit }));
+  const sealPath = path.join(archive, "evidence.json");
+  fs.writeFileSync(sealPath, JSON.stringify({ files: evidenceInventory(archive) }));
+  const digest = sha256(fs.readFileSync(sealPath, "utf8"));
+  const replay = () => spawnSync(process.execPath, ["evals/delivery/flow.mjs", "replay", archive, digest], { cwd, encoding: "utf8" });
+
+  fs.writeFileSync(path.join(cwd, "skills/.DS_Store"), "ignored");
+  const ignored = replay();
+  assert.equal(ignored.status, 2);
+  assert.match(ignored.stderr, /changed manifest/, `gitignored skills/.DS_Store must pass unfrozen source check and reach manifest comparison: ${ignored.stderr}`);
+
+  fs.writeFileSync(path.join(cwd, "skills/foo.md"), "untracked");
+  const untracked = replay();
+  assert.equal(untracked.status, 2);
+  assert.match(untracked.stderr, /unfrozen source/);
+});

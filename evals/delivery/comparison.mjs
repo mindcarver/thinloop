@@ -61,7 +61,7 @@ function freeze(temp, commit, repeat) {
   const sources = ["skills", "evals/discovery/runner", "evals/thinloop", "evals/compact/run.mjs", "hooks/validate-state.mjs",
     ...["inventory", "protocol", "comparison", "comparison-checks", "ablation-conditions"].map(name => "evals/delivery/" + name + ".mjs")];
   assert.equal(git(pluginRoot, "diff", "--name-only", commit, "--", ...sources), "", "changed source");
-  assert.equal(git(pluginRoot, "ls-files", "--others", "--", ...sources), "", "unfrozen source");
+  assert.equal(git(pluginRoot, "ls-files", "--others", "--exclude-standard", "--", ...sources), "", "unfrozen source");
   assert.deepEqual(validateManifest().errors, []);
   const gates = executionGate();
   const base = ensureDir(path.join(temp, "base"));

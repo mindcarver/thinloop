@@ -710,3 +710,20 @@ test("Issue #234 E2: history-and-briefing defines why/ketchup rules and step-com
     `step-communication.md pointer line too long: ${Buffer.byteLength(lastLine, "utf8")} bytes`,
   );
 });
+
+test("Issue #236 F2: step-communication discourages repetitive boilerplate on short/adjacent phases and stays within 1612 B", () => {
+  const stepComm = read("skills/scd-quickdev/references/step-communication.md");
+  const bytes = Buffer.byteLength(stepComm.replace(/\r\n/g, "\n"), "utf8");
+  assert.ok(bytes <= 1_612, `step-communication.md must stay <= 1612 B, got ${bytes} B`);
+  assert.match(stepComm, /短任务或相邻同阶段/);
+  assert.match(stepComm, /合并|克制/);
+  assert.match(stepComm, /不重复套用固定章节模板/);
+});
+
+test("Issue #236 F3: release-contract handoff requires core build and engineering checks before dispatching independent acceptance", () => {
+  const handoff = release.split("### 验收者交接")[1].split("### Blind-First")[0];
+  assert.match(
+    handoff,
+    /核心构建与必需工程检查应在派发独立验收前完成，避免验收报告写完后才补跑构建留下覆盖缺口。/,
+  );
+});

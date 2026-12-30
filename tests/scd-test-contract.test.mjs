@@ -269,3 +269,22 @@ test("Issue #234 E1: benchmark-hillclimb defines 7-question lie detector, hillcl
     "test-design.md missing pointer link to benchmark-hillclimb.md",
   );
 });
+
+test("Issue #236 F1: project-verify-skill defines ROI boundary, host skill discovery check, and .gitignore tracked-files warning", () => {
+  const guide = read("skills/scd-test/references/project-verify-skill.md");
+
+  assert.match(guide, /ROI 适用边界/);
+  assert.match(guide, /反复迭代的长期仓库/);
+  assert.match(guide, /一次性局部小修|单次排查/);
+  assert.match(guide, /改几分钟、搭验证耗一小时/);
+
+  assert.match(guide, /核实宿主技能发现目录/);
+  assert.match(guide, /\.dsh\/skills\//);
+  assert.match(guide, /\.agents\/skills\//);
+  assert.match(guide, /\.codex\/skills\//);
+  assert.match(guide, /不可假设默认沿用其他宿主目录/);
+
+  assert.match(guide, /\.gitignore[\s\S]*历史(?:已)?跟踪/);
+  assert.match(guide, /只防止新增文件误提交/);
+  assert.match(guide, /不会自动取消旧跟踪/);
+});

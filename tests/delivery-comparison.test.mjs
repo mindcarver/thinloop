@@ -168,3 +168,30 @@ test("C1: infrastructure failure consumes the attempted slot and blocks retries"
   assert.equal(JSON.parse(fs.readFileSync(path.join(output, "consumed.jsonl"))).index, 0);
   assert.ok(!fs.existsSync(path.join(output, "evidence.json")));
 });
+
+test("Issue #236 F4: comparison freeze ignores gitignored files like skills/.DS_Store while rejecting untracked sources", t => {
+  const source = fs.readFileSync(new URL("../evals/delivery/comparison.mjs", import.meta.url), "utf8");
+  assert.match(source, /git\(pluginRoot,\s*"ls-files",\s*"--others",\s*"--exclude-standard",\s*"--",\s*\.\.\.sources\)/);
+
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "comparison-ignore-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const cwd = path.join(root, "repo");
+  for (const name of ["skills", "evals/discovery", "evals/thinloop", "evals/compact", "evals/delivery", "hooks/validate-state.mjs"]) {
+    fs.cpSync(fileURLToPath(new URL("../" + name, import.meta.url)), path.join(cwd, name), { recursive: true });
+  }
+  fs.writeFileSync(path.join(cwd, ".gitignore"), ".DS_Store\n");
+  git(cwd, "init", "--initial-branch=main");
+  git(cwd, "add", ".");
+  git(cwd, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "freeze");
+
+  const dry = () => spawnSync(process.execPath, ["evals/delivery/comparison.mjs", "dry"], { cwd, encoding: "utf8" });
+
+  fs.writeFileSync(path.join(cwd, "skills/.DS_Store"), "ignored");
+  const ignored = dry();
+  assert.equal(ignored.status, 0, `gitignored skills/.DS_Store must not block dry: ${ignored.stderr}`);
+
+  fs.writeFileSync(path.join(cwd, "skills/foo.md"), "untracked");
+  const untracked = dry();
+  assert.equal(untracked.status, 2);
+  assert.match(untracked.stderr, /unfrozen source/);
+});
