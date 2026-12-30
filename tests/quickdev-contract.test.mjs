@@ -588,4 +588,6 @@ test("quickdev release defines verdict drift by patch-id with three dispositions
   assert.match(section, /owner 是想要绿的一方，不能自签/);
   assert.match(section, /存疑一律按代码处理/);
   assert.equal(fs.existsSync(path.join(root, "scripts/verdict-drift.mjs")), true);
+  assert.match(section, /`skills\/\*\*`、`hooks\/\*\*`、`config\/\*\*`、`contracts\/\*\*`、`\.dsh-plugin\/\*\*`、`AGENTS\.md` 是 Thinloop 运行时载荷，无论扩展名一律按代码处理/);
+  assert.match(section, /等于 merge-base[\s\S]*预期的 fail-closed/);
 });

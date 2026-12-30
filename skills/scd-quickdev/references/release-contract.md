@@ -138,7 +138,8 @@ L0 与满足「白名单例外」全部条件的 L1 轻量任务，允许主 Age
 
 - `SAME_PATCH`（退出 0）：两个 sha 相对 merge-base 的 `git patch-id --stable` 相同，沿用验收结论。
 - `NON_CODE_DRIFT`（退出 3）：只动非代码路径（测试、文档、lint/类型配置白名单），沿用结论，但在 Issue 评论列出 `nonCodeFiles` 作为噪声，并重跑受这些文件影响的验证命令。
-- `REVERIFY`（退出 1）：任一代码路径已变（含 `.github/workflows/**`、`scripts/**`、`package.json`，CI 与依赖变更按代码处理），重验受影响项，旧 `PASS` 不放行。
+- `REVERIFY`（退出 1）：任一代码路径已变（含 `.github/workflows/**`、`scripts/**`、`package.json`，CI 与依赖变更按代码处理），重验受影响项，旧 `PASS` 不放行。`skills/**`、`hooks/**`、`config/**`、`contracts/**`、`.dsh-plugin/**`、`AGENTS.md` 是 Thinloop 运行时载荷，无论扩展名一律按代码处理。
+- `--verdict` 指向的提交本身无 patch（等于 merge-base）时，脚本会把 head 的全部文件列为 `changedFiles` 并判 `REVERIFY`，这是预期的 fail-closed。
 
 **放宽门禁须 countersign**：验收者读 diff 时必须单列任何提高阈值、新增 allowlist/ignore/skip、禁用或跳过检查、弱化 lint/类型/分支保护的改动，并在报告里要求根 agent 在 Issue 新签字；owner 是想要绿的一方，不能自签。脚本不是通用 YAML/语义分析，分类只按路径，存疑一律按代码处理。
 

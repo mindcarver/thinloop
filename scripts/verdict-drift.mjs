@@ -11,6 +11,16 @@ import { fileURLToPath } from "node:url";
 
 const USAGE = "用法: node scripts/verdict-drift.mjs --verdict <sha> --head <sha> [--base <ref>] [--repo <path>]";
 
+/** Thinloop 运行时载荷：无论扩展名一律按代码处理，先于非代码白名单判断。 */
+export const PRODUCT_PATHS = [
+  /^skills\//,
+  /^hooks\//,
+  /^config\//,
+  /^contracts\//,
+  /^\.dsh-plugin\//,
+  /^AGENTS\.md$/,
+];
+
 /** 非代码路径：白名单之外一律视为代码（含 .github/workflows、scripts、package.json）。 */
 const NON_CODE = [
   /^tests\//,
@@ -33,6 +43,7 @@ const NON_CODE = [
 ];
 
 export function isNonCode(file) {
+  if (PRODUCT_PATHS.some((re) => re.test(file))) return false;
   return NON_CODE.some((re) => re.test(file));
 }
 
@@ -89,7 +100,8 @@ export function judge(verdictSha, headSha, base, repo) {
     base: baseSha,
     verdictPatchId,
     headPatchId,
-    samePatch: verdictPatchId !== null && verdictPatchId === headPatchId,
+    // 两侧同为空 patch（null）也视为相同；单侧 null 保持不同，fail-closed。
+    samePatch: verdictPatchId === headPatchId,
     changedFiles: [],
     nonCodeFiles: [],
     codeFiles: [],

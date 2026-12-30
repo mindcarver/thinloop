@@ -143,6 +143,70 @@ test("package.json and .github/workflows count as code (conservative)", () => {
   assert.deepEqual(out.codeFiles, [".github/workflows/ci.yml"]);
 });
 
+// M1：Thinloop 运行时载荷无论扩展名一律按代码。
+test("product paths (skills/**, AGENTS.md) are code even when .md", () => {
+  const { repo, a } = makeRepo();
+  const head = commit(repo, "skills/scd-next/SKILL.md", "# scd-next\n", "skill md only");
+  let out = runOk(run(repo, "--verdict", a, "--head", head, "--base", "main"), 1);
+  assert.equal(out.result, "REVERIFY");
+  assert.deepEqual(out.codeFiles, ["skills/scd-next/SKILL.md"]);
+  assert.deepEqual(out.nonCodeFiles, []);
+
+  const head2 = commit(repo, "AGENTS.md", "# rules\n", "agents md only");
+  out = runOk(run(repo, "--verdict", a, "--head", head2, "--base", "main"), 1);
+  assert.equal(out.result, "REVERIFY");
+  assert.ok(out.codeFiles.includes("AGENTS.md"));
+  assert.ok(out.codeFiles.includes("skills/scd-next/SKILL.md"));
+});
+
+test("real-history replay of #206: AGENTS.md + skills/*/SKILL.md + tests must be REVERIFY", () => {
+  // 复刻 #206 的文件布局（不依赖 thinloop 仓）：全部是 .md + 一个 tests 文件。
+  const { repo, a } = makeRepo();
+  commit(repo, "AGENTS.md", "# rules\n", "agents");
+  commit(repo, "skills/scd-agents-rules/SKILL.md", "# skill\n", "skill");
+  commit(repo, "skills/scd-agents-rules/references/rules.md", "# ref\n", "ref");
+  commit(repo, "skills/scd-agents-rules/assets/x.md", "# asset\n", "asset");
+  const head = commit(repo, "tests/agents-rules-contract.test.mjs", "test();\n", "tests");
+  const out = runOk(run(repo, "--verdict", a, "--head", head, "--base", "main"), 1);
+  assert.equal(out.result, "REVERIFY");
+  for (const f of ["AGENTS.md", "skills/scd-agents-rules/SKILL.md", "skills/scd-agents-rules/references/rules.md", "skills/scd-agents-rules/assets/x.md"]) {
+    assert.ok(out.codeFiles.includes(f), `产品路径必须归代码: ${f}`);
+    assert.ok(!out.nonCodeFiles.includes(f), `产品路径不得归非代码: ${f}`);
+  }
+  assert.deepEqual(out.nonCodeFiles, ["tests/agents-rules-contract.test.mjs"]);
+});
+
+test("docs/x.md and README.md stay NON_CODE_DRIFT (whitelist unchanged outside product paths)", () => {
+  const { repo, a } = makeRepo();
+  const head = commit(repo, "docs/x.md", "# d\n", "docs");
+  let out = runOk(run(repo, "--verdict", a, "--head", head, "--base", "main"), 3);
+  assert.equal(out.result, "NON_CODE_DRIFT");
+  assert.deepEqual(out.nonCodeFiles, ["docs/x.md"]);
+  const head2 = commit(repo, "README.md", "# r\n", "readme");
+  out = runOk(run(repo, "--verdict", a, "--head", head2, "--base", "main"), 3);
+  assert.equal(out.result, "NON_CODE_DRIFT");
+  assert.deepEqual(out.nonCodeFiles, ["README.md", "docs/x.md"]);
+});
+
+// L2：双侧空 patch 相同；单侧 null fail-closed。
+test("both sides empty patch (verdict == head with no diff) is SAME_PATCH exit 0", () => {
+  const { repo, main } = makeRepo();
+  const out = runOk(run(repo, "--verdict", main, "--head", main, "--base", "main"), 0);
+  assert.equal(out.result, "SAME_PATCH");
+  assert.equal(out.samePatch, true);
+  assert.equal(out.verdictPatchId, null);
+  assert.equal(out.headPatchId, null);
+});
+
+test("verdict sha equals merge-base (empty) while head has work stays REVERIFY (fail-closed)", () => {
+  const { repo, main, a } = makeRepo();
+  const out = runOk(run(repo, "--verdict", main, "--head", a, "--base", "main"), 1);
+  assert.equal(out.result, "REVERIFY");
+  assert.equal(out.verdictPatchId, null);
+  assert.deepEqual(out.codeFiles, ["src/y.mjs"]);
+  assert.deepEqual(out.changedFiles, ["src/y.mjs"]);
+});
+
 test("non-code classification covers lint/config paths without touching code", () => {
   const { repo, a } = makeRepo();
   const head = commit(repo, "tsconfig.json", "{}\n", "tsconfig");
