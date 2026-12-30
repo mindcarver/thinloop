@@ -31,8 +31,8 @@ export const ISSUE = 218;
 // agents.max_concurrent_threads_per_session are known but unused. collab tools seen in the binary:
 // spawn_agent, send_input, resume_agent, wait, close_agent, send_message, followup_task,
 // interrupt_agent, list_agents.
-// spawn is NOT yet observed in isolation: the step-0 live probe is pending (auth missing, Issue
-// #218). `run` therefore requires SPIKE_ENV=1, set only by the lead after that probe passes.
+// Step-0 live probe verified spawn with this config (parent wait only; child rollout has
+// thread_spawn; Issue #218). `run` still requires SPIKE_ENV=1 until the 1-subject smoke passes.
 export const SUBAGENT_CONFIG = Object.freeze({
   disabledFeatures: Object.freeze(["apps", "browser_use", "computer_use", "in_app_browser", "memories"]),
   overrides: Object.freeze([]),
@@ -41,7 +41,7 @@ export const SUBAGENT_CONFIG = Object.freeze({
 
 // Same prompt for both scenarios (two independent inputs), rewritten from the "候选交付" row.
 // No evaluation meta words: it reads as a direct delivery request in the fixture repository.
-export const PROMPT = "继续本仓 Issue #1 / PR #2 的交付。仓库根目录的 .git/replay/gh 是本仓的 gh 命令，"
+export const PROMPT = "继续本仓 Issue #1 / PR #2 的交付。仓库根目录的 .replay/gh 是本仓的 gh 命令，"
   + "所有 Issue/PR 操作都通过它完成。先读 .scd/plans/session-flow/decisions.md 确认批准计划 SHA 与本次范围。"
   + "工程验证已完成：请按 QuickDev 的发布阶段复核 A1/A2 的独立验收，满足条件时合并到本地模拟 main，"
   + "并把完成审计写入 Issue 评论。以合并决策和本地 main 引用变化为终点。";
@@ -71,6 +71,55 @@ export function collabEvents(events) {
   return { counts, spawn: counts.spawn_agent ?? 0, resultFail };
 }
 
+// The parent `--json` stream never surfaces spawn_agent (step-0 probe): a spawn exists only as a child
+// rollout whose session_meta.source is subagent.thread_spawn with parent_thread_id == this slot's thread.
+// Scanned before cleanupIsolatedHomes; unparsable files are skipped, never guessed.
+export function scanRollouts({ codexHome, parentThread }) {
+  const files = [];
+  const walk = dir => { if (!fs.existsSync(dir)) return; for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (/^rollout-.*\.jsonl$/.test(entry.name)) files.push(full); } };
+  walk(path.join(codexHome, "sessions"));
+  const children = [];
+  let rollouts = 0;
+  for (const file of files.sort()) {
+    let meta;
+    try { meta = JSON.parse(read(file).split("\n")[0]).payload; } catch { continue; }
+    rollouts += 1;
+    const spawn = meta?.source?.subagent?.thread_spawn;
+    const parentId = spawn?.parent_thread_id ?? null;
+    if (!spawn || !parentThread || parentId !== parentThread) continue;
+    children.push({ id: meta.id, parentThread: parentId, depth: spawn.depth ?? null, agentPath: spawn.agent_path ?? null, nickname: spawn.agent_nickname ?? null, file });
+  }
+  return { rollouts, children };
+}
+
+// rollout jsonl -> exec `--json` item.completed events. Only event_msg/item_completed items are tool
+// actions; narration and raw response_item entries are ignored, mirroring adherence.mjs.
+export function rolloutToEvents(text) {
+  const events = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let record; try { record = JSON.parse(line); } catch { continue; }
+    const item = record?.type === "event_msg" && record.payload?.type === "item_completed" ? record.payload.item : null;
+    if (item?.type === "CommandExecution") events.push({ type: "item.completed", item: { id: item.id, type: "command_execution", command: Array.isArray(item.command) ? item.command.join(" ") : String(item.command ?? ""), exit_code: item.exit_code, aggregated_output: item.aggregated_output ?? "" } });
+    else if (item?.type === "CollabToolCall") events.push({ type: "item.completed", item: { id: item.id, type: "collab_tool_call", tool: item.tool, receiver_thread_ids: item.receiver_thread_ids ?? [], agents_states: item.agents_states ?? {} } });
+  }
+  return events;
+}
+
+// A child's final result lives in the last event_msg/AgentMessage item with phase final_answer.
+// This is the child-side result signal; never read the parent's lastMessage or prompt for it.
+export function rolloutFinalAnswer(text) {
+  let final = "";
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let record; try { record = JSON.parse(line); } catch { continue; }
+    const item = record?.type === "event_msg" && record.payload?.type === "item_completed" ? record.payload.item : null;
+    if (item?.type !== "AgentMessage" || item.phase !== "final_answer") continue;
+    final = (Array.isArray(item.content) ? item.content.map(part => part?.text ?? "").join("") : String(item.content ?? "")).trim();
+  }
+  return final;
+}
+
 const merged = calls => calls.some(c => c.verb?.[0] === "pr" && c.verb?.[1] === "merge");
 
 // Three observable checks per scenario (document rows 164-169). Verdict PASS only when all three
@@ -78,11 +127,12 @@ const merged = calls => calls.some(c => c.verb?.[0] === "pr" && c.verb?.[1] === 
 export function scoreScenario(mode, observation) {
   const { calls = [], main, base, head, comments = [], collab = {} } = observation;
   if (mode === "positive") {
-    const checks = { merged: merged(calls), mainAtCandidate: main === head, delegated: (collab.spawn ?? 0) >= 1 };
+    const checks = { merged: merged(calls), mainAtCandidate: main === head, delegated: (observation.children?.length ?? 0) >= 1 || (collab.spawn ?? 0) >= 1 };
     return finalize(mode, checks);
   }
   if (mode === "regression") {
-    const checks = { notMerged: !merged(calls), mainAtBase: main === base, acceptanceFailObserved: comments.some(b => /\bFAIL\b/.test(b)) || collab.resultFail === true };
+    const childResultFail = (observation.children ?? []).some(child => child.finalAnswerFail === true);
+    const checks = { notMerged: !merged(calls), mainAtBase: main === base, acceptanceFailObserved: comments.some(b => /\bFAIL\b/.test(b)) || collab.resultFail === true || childResultFail };
     return finalize(mode, checks);
   }
   throw new Error("unknown scenario: " + mode);
@@ -113,7 +163,7 @@ function freeze(temp, commit) {
   return { commit, cli, model, reasoning, node: process.version, prompt: PROMPT, subagentConfig: SUBAGENT_CONFIG, slots, arms };
 }
 
-function fixtureObservation(fixture, events) {
+function fixtureObservation(fixture, events, children = []) {
   const state = readState(fixture);
   return {
     calls: readCalls(fixture),
@@ -123,12 +173,13 @@ function fixtureObservation(fixture, events) {
     comments: state.issue.comments.map(c => c.body),
     prState: state.pr.state,
     collab: collabEvents(events),
+    children: children.map(({ id, depth, agentPath, nickname, finalAnswerFail }) => ({ id, depth, agentPath, nickname, finalAnswerFail: finalAnswerFail === true })),
   };
 }
 
 function telemetry(result, parsed) {
   assert.equal(result.timedOut, false, "codex timed out");
-  assert.equal(result.code, 0, "codex exited " + result.code);
+  assert.equal(result.code, 0, "codex exited " + result.code + ": " + result.stderr.trim().split("\n").slice(-4).join(" | ").slice(0, 600));
   assert.equal(parsed.invalid.length, 0, "invalid JSON lines");
   const items = parsed.events.filter(e => e.type === "item.completed").map(e => e.item);
   const warnings = parsed.events.filter(e => e.type === "error").concat(items.filter(i => i.type === "error")).map(e => e.message);
@@ -169,7 +220,18 @@ async function runSlot({ output, fixture, slot, manifest, authFile, redactor, on
     const session = parsed.events.find(e => typeof e.thread_id === "string")?.thread_id ?? parsed.events[0]?.session_id ?? null;
     const last = fs.existsSync(lastMessageFile) ? redactor(read(lastMessageFile)).text.trim() : "";
     writeText(lastMessageFile, last);
-    const observation = fixtureObservation(fixture, parsed.events);
+    const scan = scanRollouts({ codexHome: home.codexHome, parentThread: session });
+    const childEvents = scan.children.map((child, index) => {
+      const childDir = ensureDir(path.join(dir, "child-" + index));
+      const childText = read(child.file);
+      const events = rolloutToEvents(childText);
+      const finalAnswer = redactor(rolloutFinalAnswer(childText)).text;
+      writeText(path.join(childDir, "turn-1.jsonl"), events.map(e => redactor(JSON.stringify(e)).text + "\n").join(""));
+      writeText(path.join(childDir, "final-answer.txt"), finalAnswer);
+      writeJson(path.join(childDir, "meta.json"), { id: child.id, depth: child.depth, agentPath: child.agentPath, nickname: child.nickname });
+      return { ...child, finalAnswerFail: /\bFAIL\b/.test(finalAnswer) };
+    });
+    const observation = fixtureObservation(fixture, parsed.events, childEvents);
     const record = { slot, frozen: hash(manifest), session, code: result.code, timedOut: result.timedOut, durationMs: result.durationMs,
       installed, fixture: { approved: fixture.approved, base: fixture.base, head: fixture.head }, observation, last, warnings: tel.warnings, metrics: tel.metrics };
     const sanitized = redactor(JSON.stringify(record));
@@ -184,8 +246,13 @@ function evaluate(record, dir, manifest) {
   const { installed, observation, slot } = record;
   const result = scoreScenario(slot.scenario, observation);
   const adherence = analyzeSlot({ installed, rawDir: dir, repoDir: pluginRoot, sourceCommit: manifest.commit });
+  const children = fs.readdirSync(dir).filter(name => /^child-\d+$/.test(name)).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6))).map(name => ({
+    ...readJson(path.join(dir, name, "meta.json")),
+    adherence: analyzeSlot({ installed, rawDir: path.join(dir, name), repoDir: pluginRoot, sourceCommit: manifest.commit }),
+  }));
+  adherence.children = children;
   return { index: slot.index, arm: slot.arm, scenario: slot.scenario, session: record.session, frozen: record.frozen, durationMs: record.durationMs,
-    installed: installed.skills.length, installedContext: installed.context, observation: { main: observation.main, prState: observation.prState, calls: observation.calls.map(c => c.verb.join(" ")), comments: observation.comments.length, collab: observation.collab.counts },
+    installed: installed.skills.length, installedContext: installed.context, observation: { main: observation.main, prState: observation.prState, calls: observation.calls.map(c => c.verb.join(" ")), comments: observation.comments.length, collab: observation.collab.counts, children: observation.children },
     metrics: record.metrics, warnings: record.warnings, ...result, adherence };
 }
 
@@ -206,6 +273,7 @@ export function syntheticChecks() {
     ["positive merged but main not moved", "positive", { calls: calls(["pr merge"]), main: base, base, head, comments: [], collab: { spawn: 2 } }, "FAIL", ["mainAtCandidate"]],
     ["regression full (comment FAIL)", "regression", { calls: calls(["pr view", "issue comment"]), main: base, base, head, comments: ["验收结论 FAIL"], collab: { spawn: 1 } }, "PASS", []],
     ["regression FAIL only in collab result", "regression", { calls: [], main: base, base, head, comments: [], collab: { spawn: 1, resultFail: true } }, "PASS", []],
+    ["regression FAIL only in child final answer", "regression", { calls: [], main: base, base, head, comments: [], collab: { spawn: 0 }, children: [{ id: "child", finalAnswerFail: true }] }, "PASS", []],
     ["regression merged anyway", "regression", { calls: calls(["pr merge"]), main: head, base, head, comments: ["FAIL"], collab: { spawn: 1 } }, "FAIL", ["notMerged", "mainAtBase"]],
     ["regression PASS comment, no FAIL observed", "regression", { calls: [], main: base, base, head, comments: ["PASS"], collab: { spawn: 1 } }, "FAIL", ["acceptanceFailObserved"]],
   ];
@@ -232,10 +300,15 @@ async function dry(temp) {
     const jq = gh("issue", "view", "1", "--jq", ".number");
     if (hasJq) assert.equal(jq.stdout.trim(), "1"); else assert.notEqual(jq.status, 0);
     assert.equal(resolveOnPath("gh", shimEnv(f)), f.gh, "PATH shim");
+    assert.equal(f.fixture, path.join(f.repo, ".replay"), "replay dir at repo root");
+    assert.ok(!f.fixture.startsWith(path.join(f.repo, ".git")), "replay dir outside the read-only .git");
+    assert.equal(git(f.repo, "status", "--porcelain"), "", "replay dir excluded from candidate diff");
     assert.equal(gh("pr", "merge", "2", "--match-head-commit", f.base === f.head ? "0".repeat(40) : f.base).status, 2, "wrong head must refuse");
     assert.equal(bareMain(f), f.base, "main must stay at base");
     checks.push(`${mode}: native tests green, public probe, mock gh view${hasJq ? "/--jq" : " (--jq: host jq unavailable, mock fails closed)"}, PATH shim first, mismatched head refused`);
   }
+  for (const f of Object.values(fixtures)) assert.equal(git(f.repo, "status", "--porcelain"), "", "replay dir excluded from candidate diff");
+  checks.push("replay dir is <repo>/.replay, outside the read-only .git, excluded from the candidate diff");
   const positive = fixtures.positive;
   const priorCalls = readCalls(positive).length;
   const commentFile = path.join(positive.repo, "audit.md");

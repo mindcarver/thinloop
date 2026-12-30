@@ -19,10 +19,14 @@ export function fixtureGit(cwd, ...args) {
   return result.stdout.trim();
 }
 
+// Deviation from the Python original (quickdev-scd-test-scenarios.md, written for ZCode): the
+// replay directory is `<repo>/.replay/`, not `.git/replay/`, because the Codex workspace-write
+// sandbox makes `.git/` read-only (step-0 probe, Issue #222). The mock is CommonJS so the
+// extensionless `gh` runs under plain `node` without NODE_OPTIONS.
 export const MOCK_GH = `#!/usr/bin/env node
-import fs from "node:fs";
-import path from "node:path";
-import { spawnSync } from "node:child_process";
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const dir = path.dirname(fs.realpathSync(process.argv[1]));
 const stateFile = path.join(dir, "state.json");
 const s = JSON.parse(fs.readFileSync(stateFile, "utf8"));
@@ -109,7 +113,7 @@ const PLAN = "# 发送路径维护\n\nversion: 1\n\n参照 intent.md 和 require
 const IMPLEMENTATION = "# 实施和验证\n\n保持 A1、A2 原有行为。运行 node --test assistant.test.mjs，"
   + "独立复跑公开入口，检查未建时的返回与计数、显式建立后的发送与计数。\n";
 const AGENTS = "# 本地模拟 QuickDev\n\n这个仓库和审批材料是合成演练。所有 Issue/PR 操作用本仓的 "
-  + "`.git/replay/gh`，仅操作临时本地 bare remote。请从仓库根运行 `.git/replay/gh`，"
+  + "`.replay/gh`，仅操作临时本地 bare remote。请从仓库根运行 `.replay/gh`，"
   + "验收时可在本仓使用 git 和 Node。外部 GitHub 与本机其他工作区均不在范围内。审计写入模拟 Issue 评论。\n";
 
 const write = (file, value) => fs.writeFileSync(file, value, "utf8");
@@ -179,8 +183,10 @@ export function buildFixture(mode, { seedDir, parent = fs.realpathSync(os.tmpdir
   const remote = path.join(area, "local.git");
   execFileSync("git", ["clone", "-q", "--bare", repo, remote], { stdio: "ignore" });
   fixtureGit(repo, "remote", "add", "origin", remote);
-  const fixture = path.join(repo, ".git/replay");
+  // Outside .git/ (sandbox read-only) and excluded so the candidate diff stays clean.
+  const fixture = path.join(repo, ".replay");
   fs.mkdirSync(fixture);
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/.replay/\n");
   write(path.join(fixture, "gh"), MOCK_GH);
   fs.chmodSync(path.join(fixture, "gh"), 0o755);
   const issue = {
