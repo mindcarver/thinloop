@@ -135,3 +135,8 @@ test("A3: stale completion, missing acceptance and unmerged PRs fail closed on r
   assert.match(audit, /新增.*保留.*正式替代.*验收 ID/);
   assert.match(audit, /上游产物.*缺.*BLOCKED/);
 });
+
+test("A4: stale PASS cannot pass and points to the QuickDev verdict drift rule", () => {
+  const contract = read("skills/scd-execute/references/execution-contract.md");
+  assert.match(contract, /旧 `PASS` 不能放行（漂移判定见 QuickDev 发布契约「验收结论的失效判定」）/);
+});
