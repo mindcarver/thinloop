@@ -598,3 +598,40 @@ test("quickdev release handoff wires dispatched acceptance sub-agents to the ope
   assert.match(handoff, /\[操作者契约\]\(operator-contract\.md\)/);
   assert.ok(fs.existsSync(path.join(root, "skills/scd-quickdev/references/operator-contract.md")));
 });
+
+test("Issue #228 B1: evidence-contract defines 2-strike premise falsification and 1-5 safety confidence ladder", () => {
+  const evidence = read("skills/scd-quickdev/references/evidence-contract.md");
+  const section = evidence.split("## 前提证伪与安全事实确信度")[1]?.split(/\n## /)[0] ?? "";
+  assert.ok(section, "missing ## 前提证伪与安全事实确信度");
+  assert.match(section, /同前提连败 2 次强制证伪/);
+  assert.match(section, /连续失败 2 次/);
+  assert.match(section, /禁止写第 3 个补丁/);
+  assert.match(section, /写下该前提[\s\S]*直接证伪实验/);
+  assert.match(section, /推翻前提时改换假设方向/);
+  assert.match(section, /1–2 个前提事实/);
+  for (const level of [
+    /1 口头断言（无效）/,
+    /2 指出 file:line/,
+    /3 走通反例推演/,
+    /4 编写\/运行真实脚本证明/,
+    /5 运行态复现/,
+  ]) {
+    assert.match(section, level);
+  }
+  assert.match(section, /≥4 级/);
+  assert.match(section, /未达 4 级时明标未验证边界/);
+});
+
+test("Issue #228 B2: acceptance-audit restricts blockers to runtime evidence and calibrates safety facts", () => {
+  const auditDoc = read("skills/scd-test/references/acceptance-audit.md");
+  const section = auditDoc.split("## 仅运行证据可阻断与安全事实标定")[1]?.split(/\n## /)[0] ?? "";
+  assert.ok(section, "missing ## 仅运行证据可阻断与安全事实标定");
+  assert.match(section, /仅运行证据可阻断合并/);
+  assert.match(section, /真实命令输出或运行观察证明违反意图/);
+  assert.match(section, /风格、命名、结构偏好及假设性未来风险不得阻断/);
+  assert.match(section, /非阻断后续项/);
+  assert.match(section, /显式列出“已丢弃”数量与原因/);
+  assert.match(section, /evidence-contract\.md/);
+  assert.match(section, /1–5 级阶梯/);
+  assert.match(section, /关键安全前提达到的实际等级/);
+});
