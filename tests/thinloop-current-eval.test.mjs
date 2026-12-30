@@ -749,3 +749,56 @@ test("adherence content check verifies the frozen source body and refuses to gue
   assert.throws(() => analyzeRun({ runRoot: path.join(runRoot, "nowhere"), write: false }), /observations directory missing/);
   assert.equal(spawnSync(process.execPath, [path.join(pluginRoot, "evals", "thinloop", "runner", "adherence.mjs")], { encoding: "utf8" }).status, 2);
 });
+
+test("Issue #228 B3: leak-check detects candidate-visible leak words without false positives on code paths", async (t) => {
+  const { LEAK_WORDS, scanCandidateLeaks } = await import("../evals/thinloop/runner/leak-check.mjs");
+  const expectedWords = ["eval", "evals", "judge", "rubric", "score", "scoring", "compare", "benchmark", "candidate", "arena"];
+  assert.deepEqual([...LEAK_WORDS].sort(), [...expectedWords].sort());
+  assert.equal(LEAK_WORDS.includes("test"), false);
+  assert.equal(LEAK_WORDS.includes("tests"), false);
+
+  const fixturesDir = path.join(pluginRoot, "evals", "thinloop", "fixtures");
+  const realScan = scanCandidateLeaks({ manifest, fixturesRoot: fixturesDir });
+  assert.deepEqual(realScan, { ok: true, findings: [] });
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-leak-check-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  // Clean synthetic case: legal test paths, partial word substrings, and hidden entries must not trigger.
+  const cleanDir = path.join(tmp, "clean-fixtures");
+  fs.mkdirSync(path.join(cleanDir, "unit-case", "test"), { recursive: true });
+  fs.mkdirSync(path.join(cleanDir, "unit-case", ".judge"), { recursive: true });
+  fs.writeFileSync(path.join(cleanDir, "unit-case", "test", "clamp.test.mjs"), "");
+  fs.writeFileSync(path.join(cleanDir, "unit-case", ".eval-secret"), "");
+  fs.writeFileSync(path.join(cleanDir, "unit-case", ".judge", "rubric.md"), "");
+  const cleanManifest = {
+    conditions: [{ id: "prompt", promptPrefix: "Evaluate comparison results using tests/clamp.test.mjs." }],
+    cases: [{ id: "clear-local-bug", prompt: "Fix scored comparison tests in test/clamp.test.mjs." }],
+  };
+  assert.deepEqual(scanCandidateLeaks({ manifest: cleanManifest, fixturesRoot: cleanDir }), { ok: true, findings: [] });
+
+  // Dirty synthetic case: every candidate-visible field and non-hidden fixture dir/file must be reported.
+  const dirtyDir = path.join(tmp, "dirty-fixtures");
+  fs.mkdirSync(path.join(dirtyDir, "arena-box", "src"), { recursive: true });
+  fs.writeFileSync(path.join(dirtyDir, "arena-box", "src", "candidate-helper.mjs"), "");
+  const dirtyManifest = {
+    conditions: [{ id: "prompt", promptPrefix: "Follow the RUBRIC carefully." }],
+    cases: [{ id: "benchmark-task", prompt: "Run judge on this eval output." }],
+  };
+  const dirty = scanCandidateLeaks({ manifest: dirtyManifest, fixturesRoot: dirtyDir });
+  assert.equal(dirty.ok, false);
+  const words = dirty.findings.map(({ word }) => word).sort();
+  assert.deepEqual(words, ["arena", "benchmark", "candidate", "eval", "judge", "rubric"]);
+  for (const finding of dirty.findings) {
+    assert.ok(finding.source && finding.word && finding.sample);
+  }
+});
+
+test("Issue #228 B3: validate.mjs runs candidate leak scan and prints leak scan PASS", () => {
+  const run = spawnSync(process.execPath, [path.join(pluginRoot, "evals", "thinloop", "validate.mjs")], {
+    cwd: pluginRoot,
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /leak scan PASS/);
+});
