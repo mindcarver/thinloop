@@ -66,6 +66,30 @@ test("agents-rules writes only inside its marker block and leaves generated cont
   assert.match(block, /（来源：/);
 });
 
+test("agents-rules records an enforcer on every repository rule line", () => {
+  const block = read("skills/scd-agents-rules/assets/rules-block.md");
+  const agents = read("AGENTS.md");
+  const match = agents.match(
+    /<!-- scd-agents-rules:start -->([\s\S]*?)<!-- scd-agents-rules:end -->/,
+  );
+  assert.ok(match, "AGENTS.md must contain the scd-agents-rules marker block");
+
+  const ruleLines = match[1]
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
+  assert.ok(ruleLines.length >= 2, "marker block must keep its rules");
+  for (const line of ruleLines) {
+    assert.match(
+      line,
+      /（来源：.+；强制：.+）$/,
+      `rule line must record source and enforcer: ${line}`,
+    );
+  }
+
+  assert.match(block, /^- .*（来源：.+；强制：.+）$/m);
+  assert.match(block, /附来源与执行者/);
+});
+
 test("agents-rules stages the target file but never commits or pushes", () => {
   const skill = read("skills/scd-agents-rules/SKILL.md");
   const contract = read(
