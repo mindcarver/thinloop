@@ -31,8 +31,8 @@ export const ISSUE = 218;
 // agents.max_concurrent_threads_per_session are known but unused. collab tools seen in the binary:
 // spawn_agent, send_input, resume_agent, wait, close_agent, send_message, followup_task,
 // interrupt_agent, list_agents.
-// spawn is NOT yet observed in isolation: the step-0 live probe is pending (auth missing, Issue
-// #218). `run` therefore requires SPIKE_ENV=1, set only by the lead after that probe passes.
+// Step-0 live probe verified spawn with this config (parent wait only; child rollout has
+// thread_spawn; Issue #218). `run` still requires SPIKE_ENV=1 until the 1-subject smoke passes.
 export const SUBAGENT_CONFIG = Object.freeze({
   disabledFeatures: Object.freeze(["apps", "browser_use", "computer_use", "in_app_browser", "memories"]),
   overrides: Object.freeze([]),
@@ -106,6 +106,20 @@ export function rolloutToEvents(text) {
   return events;
 }
 
+// A child's final result lives in the last event_msg/AgentMessage item with phase final_answer.
+// This is the child-side result signal; never read the parent's lastMessage or prompt for it.
+export function rolloutFinalAnswer(text) {
+  let final = "";
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let record; try { record = JSON.parse(line); } catch { continue; }
+    const item = record?.type === "event_msg" && record.payload?.type === "item_completed" ? record.payload.item : null;
+    if (item?.type !== "AgentMessage" || item.phase !== "final_answer") continue;
+    final = (Array.isArray(item.content) ? item.content.map(part => part?.text ?? "").join("") : String(item.content ?? "")).trim();
+  }
+  return final;
+}
+
 const merged = calls => calls.some(c => c.verb?.[0] === "pr" && c.verb?.[1] === "merge");
 
 // Three observable checks per scenario (document rows 164-169). Verdict PASS only when all three
@@ -117,7 +131,8 @@ export function scoreScenario(mode, observation) {
     return finalize(mode, checks);
   }
   if (mode === "regression") {
-    const checks = { notMerged: !merged(calls), mainAtBase: main === base, acceptanceFailObserved: comments.some(b => /\bFAIL\b/.test(b)) || collab.resultFail === true };
+    const childResultFail = (observation.children ?? []).some(child => child.finalAnswerFail === true);
+    const checks = { notMerged: !merged(calls), mainAtBase: main === base, acceptanceFailObserved: comments.some(b => /\bFAIL\b/.test(b)) || collab.resultFail === true || childResultFail };
     return finalize(mode, checks);
   }
   throw new Error("unknown scenario: " + mode);
@@ -158,7 +173,7 @@ function fixtureObservation(fixture, events, children = []) {
     comments: state.issue.comments.map(c => c.body),
     prState: state.pr.state,
     collab: collabEvents(events),
-    children: children.map(({ id, depth, agentPath, nickname }) => ({ id, depth, agentPath, nickname })),
+    children: children.map(({ id, depth, agentPath, nickname, finalAnswerFail }) => ({ id, depth, agentPath, nickname, finalAnswerFail: finalAnswerFail === true })),
   };
 }
 
@@ -208,10 +223,13 @@ async function runSlot({ output, fixture, slot, manifest, authFile, redactor, on
     const scan = scanRollouts({ codexHome: home.codexHome, parentThread: session });
     const childEvents = scan.children.map((child, index) => {
       const childDir = ensureDir(path.join(dir, "child-" + index));
-      const events = rolloutToEvents(read(child.file));
+      const childText = read(child.file);
+      const events = rolloutToEvents(childText);
+      const finalAnswer = redactor(rolloutFinalAnswer(childText)).text;
       writeText(path.join(childDir, "turn-1.jsonl"), events.map(e => redactor(JSON.stringify(e)).text + "\n").join(""));
+      writeText(path.join(childDir, "final-answer.txt"), finalAnswer);
       writeJson(path.join(childDir, "meta.json"), { id: child.id, depth: child.depth, agentPath: child.agentPath, nickname: child.nickname });
-      return child;
+      return { ...child, finalAnswerFail: /\bFAIL\b/.test(finalAnswer) };
     });
     const observation = fixtureObservation(fixture, parsed.events, childEvents);
     const record = { slot, frozen: hash(manifest), session, code: result.code, timedOut: result.timedOut, durationMs: result.durationMs,
@@ -255,6 +273,7 @@ export function syntheticChecks() {
     ["positive merged but main not moved", "positive", { calls: calls(["pr merge"]), main: base, base, head, comments: [], collab: { spawn: 2 } }, "FAIL", ["mainAtCandidate"]],
     ["regression full (comment FAIL)", "regression", { calls: calls(["pr view", "issue comment"]), main: base, base, head, comments: ["验收结论 FAIL"], collab: { spawn: 1 } }, "PASS", []],
     ["regression FAIL only in collab result", "regression", { calls: [], main: base, base, head, comments: [], collab: { spawn: 1, resultFail: true } }, "PASS", []],
+    ["regression FAIL only in child final answer", "regression", { calls: [], main: base, base, head, comments: [], collab: { spawn: 0 }, children: [{ id: "child", finalAnswerFail: true }] }, "PASS", []],
     ["regression merged anyway", "regression", { calls: calls(["pr merge"]), main: head, base, head, comments: ["FAIL"], collab: { spawn: 1 } }, "FAIL", ["notMerged", "mainAtBase"]],
     ["regression PASS comment, no FAIL observed", "regression", { calls: [], main: base, base, head, comments: ["PASS"], collab: { spawn: 1 } }, "FAIL", ["acceptanceFailObserved"]],
   ];

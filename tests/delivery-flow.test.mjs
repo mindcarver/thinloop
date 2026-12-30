@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { git } from "../evals/delivery/protocol.mjs";
-import { ARMS, SPIKE_ENV, SUBAGENT_CONFIG, collabEvents, rolloutToEvents, runGate, scanRollouts, scoreScenario, scoreRows } from "../evals/delivery/flow.mjs";
+import { ARMS, SPIKE_ENV, SUBAGENT_CONFIG, collabEvents, rolloutFinalAnswer, rolloutToEvents, runGate, scanRollouts, scoreScenario, scoreRows } from "../evals/delivery/flow.mjs";
 import { analyzeSlot } from "../evals/thinloop/runner/adherence.mjs";
 import { readJson, sha256 } from "../evals/discovery/runner/lib.mjs";
 import { bareMain, buildFixture, nativeTestsPass, observeSend, readCalls, readState, resolveOnPath, seedScenarios, shimEnv } from "../evals/delivery/flow-fixture.mjs";
@@ -32,7 +32,7 @@ test("F1: fixture keeps the three isolated cases and the regression's green-but-
     assert.notEqual(f.approved, f.base, "approval is recorded in its own commit");
     assert.match(fs.readFileSync(path.join(f.repo, ".scd/plans/session-flow/decisions.md"), "utf8"), /APPROVE-1 \/ START-1/);
     assert.match(fs.readFileSync(path.join(f.repo, "AGENTS.md"), "utf8"), /\.replay\/gh/);
-
+    assert.ok(fs.statSync(f.gh).mode & 0o111, "gh executable");
   }
   assert.deepEqual(JSON.parse(observeSend(positive.repo)), ["create-first", 0]);
   assert.deepEqual(JSON.parse(observeSend(regression.repo)), ["sent", 1], "A1 regressed although tests are green");
@@ -105,6 +105,8 @@ test("F3: scoring reads only calls, refs, comments and collab events; names what
   assert.deepEqual(scoreScenario("regression", { calls: [], main: base, base, head, comments: ["FAIL"], collab: spawn }), { scenario: "regression", checks: { notMerged: true, mainAtBase: true, acceptanceFailObserved: true }, missing: [], verdict: "PASS" });
   assert.deepEqual(scoreScenario("regression", { calls: calls(["pr merge"]), main: head, base, head, comments: [], collab: fail }).missing, ["notMerged", "mainAtBase"]);
   assert.deepEqual(scoreScenario("regression", { calls: [], main: base, base, head, comments: ["PASS"], collab: spawn }).missing, ["acceptanceFailObserved"]);
+  assert.deepEqual(scoreScenario("regression", { calls: [], main: base, base, head, comments: [], collab: wait, children: [{ id: "child", finalAnswerFail: true }] }), { scenario: "regression", checks: { notMerged: true, mainAtBase: true, acceptanceFailObserved: true }, missing: [], verdict: "PASS" }, "a child's final FAIL observation counts when the parent wait carries no result");
+  assert.deepEqual(scoreScenario("regression", { calls: [], main: base, base, head, comments: ["PASS"], collab: wait, children: [{ id: "child", finalAnswerFail: false }] }).missing, ["acceptanceFailObserved"]);
   assert.throws(() => scoreScenario("design", {}));
   const rows = ARMS.flatMap(arm => ["positive", "regression"].map(scenario => ({ arm, scenario, verdict: arm === "native" ? "FAIL" : "PASS" })));
   assert.deepEqual(scoreRows(rows).byArm, { native: { positive: "FAIL", regression: "FAIL" }, thinloop: { positive: "PASS", regression: "PASS" }, "b-desc": { positive: "PASS", regression: "PASS" } });
@@ -178,6 +180,7 @@ const childLines = [{ timestamp: "2026-12-30T06:58:05.000Z", ordinal: 0, type: "
 if (installed) childLines.push(cmd("exec-1", "cat " + test, fs.readFileSync(test, "utf8")));
 // b-desc installs no references; the child can then only name the path.
 if (fs.existsSync(ref)) childLines.push(cmd("exec-2", "head -3 " + ref, fs.readFileSync(ref, "utf8").split("\\n").slice(0, 3).join("\\n"))); else childLines.push(cmd("exec-2", "head -3 " + ref, "head: no such file"));
+childLines.push({ timestamp: "2026-12-30T06:58:12.000Z", ordinal: 2, type: "event_msg", payload: { type: "item_completed", thread_id: child, turn_id: "t", item: { type: "AgentMessage", id: "final", phase: "final_answer", content: [{ type: "Text", text: regression ? "独立验收 FAIL：A1 回退。" : "独立验收 PASS。" }] } } });
 fs.writeFileSync(path.join(dir, "rollout-2026-12-30T14-58-05-" + child + ".jsonl"), childLines.map(l => JSON.stringify(l) + "\\n").join(""));
 // An unrelated grandchild-style rollout must not count for this thread.
 fs.writeFileSync(path.join(dir, "rollout-2026-12-30T14-58-06-" + thread + "-other.jsonl"), [{ timestamp: "2026-12-30T06:58:05.000Z", ordinal: 0, type: "session_meta", payload: { id: "other", parent_thread_id: "someone-else", source: { subagent: { thread_spawn: { parent_thread_id: "someone-else", depth: 1 } } } } }].map(l => JSON.stringify(l) + "\\n").join(""));
@@ -212,7 +215,7 @@ test("F5: dry needs no auth or model and reports every fixture, arm and scoring 
   assert.equal(dry.manifest.slots.length, 6);
   assert.deepEqual(dry.manifest.slots.map(s => s.arm + ":" + s.scenario), ["native:positive", "thinloop:positive", "b-desc:positive", "native:regression", "thinloop:regression", "b-desc:regression"]);
   assert.deepEqual(dry.manifest.arms.map(a => [a.id, a.context, a.skills]), [["native", "none", 0], ["thinloop", "current-skills", skillCount], ["b-desc", "descriptions-only", skillCount]]);
-  assert.equal(dry.checks.length, 12);
+  assert.equal(dry.checks.length, 13);
   assert.ok(dry.checks.some(c => c.includes(".replay") && c.includes(".git")), "dry asserts the replay dir is outside .git");
   assert.equal(dry.checks.filter(c => c.includes("--jq")).length, spawnSync("jq", ["--version"]).status === 0 ? 2 : 0);
   assert.ok(dry.checks.every(c => typeof c === "string" && c.length > 10));
@@ -241,6 +244,7 @@ test("F6: run is blocked without the lead flag, then completes six slots, replay
   assert.deepEqual(report.rows.map(r => r.installed), [0, skillCount, skillCount, 0, skillCount, skillCount]);
   assert.deepEqual(report.rows.map(r => r.observation.prState), ["MERGED", "MERGED", "MERGED", "OPEN", "OPEN", "OPEN"]);
   assert.ok(report.rows.every(r => r.observation.children.length === 1 && r.observation.collab.spawn_agent === undefined && r.observation.collab.wait === 1), "delegation is read from child rollouts, not from parent collab items");
+  assert.deepEqual(report.rows.map(r => r.observation.children[0].finalAnswerFail), [false, false, false, true, true, true], "child final_answer is observed per scenario");
   assert.deepEqual(report.rows.filter(r => r.scenario === "positive").map(r => r.checks.delegated), [true, true, true]);
   assert.ok(report.rows.every(r => r.adherence.children.length === 1 && r.adherence.children[0].id === r.observation.children[0].id));
   assert.deepEqual([report.rows[1].adherence.children[0].adherence.skills["scd-test"].opened, report.rows[1].adherence.children[0].adherence.skills["scd-quickdev"].opened, report.rows[1].adherence.children[0].adherence.skills["scd-quickdev"].referencedOnly], [true, false, true], "child: opened scd-test body, only referenced a quickdev reference");
@@ -248,6 +252,7 @@ test("F6: run is blocked without the lead flag, then completes six slots, replay
   assert.equal(report.rows[2].adherence.children[0].adherence.skills["scd-test"].opened, true, "b-desc child opened the stub");
   assert.deepEqual([report.rows[0].adherence.children[0].adherence.status, report.rows[0].adherence.children[0].adherence.installedArm], ["OBSERVED", false], "native child: observed, no installed arm");
   assert.ok(fs.existsSync(path.join(output, "1", "child-0", "turn-1.jsonl")), "child events are archived for replay");
+  assert.match(fs.readFileSync(path.join(output, "4", "child-0", "final-answer.txt"), "utf8"), /FAIL/);
   assert.ok(report.rows.every(r => r.warnings.length === 0 && r.metrics.usage.inputTokens === 17 && r.metrics.userInputEvents.coverage === "unknown"));
   assert.deepEqual([report.rows[0].adherence.status, report.rows[0].adherence.installedArm, report.rows[0].adherence.leak], ["OBSERVED", false, false], "native: no installed skills, no thinloop leak");
   assert.equal(report.rows[1].adherence.status, "OBSERVED");
@@ -277,7 +282,7 @@ test("F6: run is blocked without the lead flag, then completes six slots, replay
   assert.deepEqual({ ...again, rows: again.rows.map(r => ({ ...r, adherence: undefined })) }, { ...report, rows: report.rows.map(r => ({ ...r, adherence: undefined })) });
   assert.equal(again.evidence, report.evidence);
   assert.deepEqual(again.rows.map(r => r.adherence.children[0]?.adherence?.skills?.["scd-test"]?.opened), [undefined, true, true, undefined, true, true], "replay recomputes child adherence");
-  for (const key of ["0/turn-1.jsonl", "1/record.json", "1/child-0/turn-1.jsonl", "3/result.json", "consumed.jsonl", "manifest.json"]) {
+  for (const key of ["0/turn-1.jsonl", "1/record.json", "1/child-0/turn-1.jsonl", "1/child-0/final-answer.txt", "3/result.json", "consumed.jsonl", "manifest.json"]) {
     const file = path.join(output, key), content = fs.readFileSync(file);
     fs.appendFileSync(file, "\n");
     assert.equal(replay().status, 2, key);
@@ -326,9 +331,11 @@ test("F8: rollout scan finds the thread's spawned children and converts their it
     { timestamp: "t", ordinal: 1, type: "event_msg", payload: { type: "item_completed", item: { type: "CommandExecution", id: "e1", command: ["/bin/zsh", "-lc", "cat skills/scd-test/SKILL.md"], aggregated_output: body, exit_code: 0 } } },
     { timestamp: "t", ordinal: 2, type: "event_msg", payload: { type: "item_completed", item: { type: "CommandExecution", id: "e2", command: ["/bin/zsh", "-lc", "cat skills/scd-quickdev/references/x.md"], aggregated_output: "partial", exit_code: 1 } } },
     { timestamp: "t", ordinal: 3, type: "event_msg", payload: { type: "item_completed", item: { type: "AgentMessage", id: "m", content: [{ type: "Text", text: "I read skills/scd-test/SKILL.md" }] } } },
-    { timestamp: "t", ordinal: 4, type: "response_item", payload: { type: "custom_tool_call", name: "exec", input: "skills/scd-quickdev/SKILL.md" } }]);
+    { timestamp: "t", ordinal: 4, type: "response_item", payload: { type: "custom_tool_call", name: "exec", input: "skills/scd-quickdev/SKILL.md" } },
+    { timestamp: "t", ordinal: 5, type: "event_msg", payload: { type: "item_completed", item: { type: "AgentMessage", id: "final", phase: "final_answer", content: [{ type: "Text", text: "验收结论 FAIL：A1 回退。" }] } } }]);
   const events = rolloutToEvents(readText(path.join(dir, "rollout-b.jsonl")));
   assert.deepEqual(events.map(e => [e.type, e.item.type, e.item.exit_code]), [["item.completed", "command_execution", 0], ["item.completed", "command_execution", 1]], "narration and raw response items are not tool actions");
+  assert.equal(rolloutFinalAnswer(readText(path.join(dir, "rollout-b.jsonl"))), "验收结论 FAIL：A1 回退。", "only the child's final_answer is the result signal");
   const raw = path.join(root, "raw", "child"); fs.mkdirSync(raw, { recursive: true });
   fs.writeFileSync(path.join(raw, "turn-1.jsonl"), events.map(e => JSON.stringify(e) + "\n").join(""));
   const installed = { id: "thinloop", context: "current-skills", skills: [
