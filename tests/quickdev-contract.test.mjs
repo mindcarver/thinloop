@@ -672,3 +672,41 @@ test("Issue #230 D2: model-routing defines optional .scd/models.json, cross-vend
     "release-contract.md ### 验收者交接 missing pointer link to model-routing.md",
   );
 });
+
+test("Issue #234 E2: history-and-briefing defines why/ketchup rules and step-communication adds concise pointer", () => {
+  const rel = "skills/scd-quickdev/references/history-and-briefing.md";
+  assert.ok(fs.existsSync(path.join(root, rel)), `missing file: ${rel}`);
+  const doc = read(rel);
+
+  // why 原则：历史溯源
+  assert.match(doc, /`why`/);
+  assert.match(doc, /`git log`[\s\S]*`git blame`[\s\S]*PR[\s\S]*Issue/);
+  assert.match(doc, /禁止凭当前代码反推/);
+  for (const label of ["记录原话", "推断", "记录未答"]) {
+    assert.match(doc, new RegExp(`\\*\\*${label}\\*\\*|${label}`), `missing label: ${label}`);
+  }
+
+  // ketchup 原则：增量决策汇报
+  assert.match(doc, /`ketchup`/);
+  assert.match(doc, /增量变化/);
+  assert.match(doc, /仅凭本条回复就能拍板|仅凭本条回复即可拍板/);
+  assert.match(doc, /推荐选项/);
+  assert.match(doc, /用户可见变化/);
+  assert.match(doc, /风险/);
+  assert.match(doc, /精确编号|链接/);
+  assert.match(doc, /≤\s*6\s*节点|不超过\s*6\s*个?节点/);
+  assert.match(doc, /不拿\s*Markdown\s*表格充作视觉图|不用\s*Markdown\s*表格充作视觉图/);
+  assert.match(doc, /不隐瞒失败\/未验证项|不隐瞒失败/);
+  assert.match(doc, /不伪称待确认项已完成/);
+
+  const stepComm = read("skills/scd-quickdev/references/step-communication.md");
+  const lastLine = stepComm.trimEnd().split(/\r?\n/).at(-1);
+  assert.ok(
+    lastLine.includes("[历史与汇报](history-and-briefing.md)"),
+    "step-communication.md missing pointer link to history-and-briefing.md at end",
+  );
+  assert.ok(
+    Buffer.byteLength(lastLine, "utf8") <= 85,
+    `step-communication.md pointer line too long: ${Buffer.byteLength(lastLine, "utf8")} bytes`,
+  );
+});
