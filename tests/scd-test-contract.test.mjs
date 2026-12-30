@@ -182,3 +182,55 @@ test("scd-test entry point resolves all referenced contracts and references", ()
     assert.ok(fs.existsSync(resolved), `broken link target: ${expectedTarget}`);
   }
 });
+
+test("Issue #230 D1: project-verify-skill guide defines cold-start live verification skill and test-design links to it", () => {
+  const rel = "skills/scd-test/references/project-verify-skill.md";
+  assert.ok(fs.existsSync(path.join(root, rel)), `missing file: ${rel}`);
+  const guide = read(rel);
+
+  assert.match(guide, /verify-<app>/);
+  assert.match(guide, /运行面/);
+  assert.match(guide, /启动/);
+  assert.match(guide, /驱动/);
+  assert.match(guide, /观测/);
+  assert.match(guide, /多实例隔离/);
+  assert.match(guide, /不凭空询问仓库里能查到的事实|不问仓库里能查到的事实/);
+
+  for (const section of ["Launch", "Doctor", "Drive", "Evidence", "Cleanup", "Helpers"]) {
+    assert.match(guide, new RegExp(`## .*\\b${section}\\b`), `missing section: ${section}`);
+  }
+  assert.match(guide, /空数据目录[\s\S]*可用/);
+  assert.match(guide, /迁移/);
+  assert.match(guide, /seed/i);
+  assert.match(guide, /进程[\s\S]*版本\/构建[\s\S]*端口归属[\s\S]*认证/);
+  assert.match(guide, /ARIA/);
+  assert.match(guide, /data 属性|data-\*/);
+  assert.match(guide, /禁止[\s\S]*坐标|不用[\s\S]*坐标/);
+  assert.match(guide, /真实用户入口/);
+  assert.match(guide, /可见状态[\s\S]*副作用/);
+  assert.match(guide, /PID/);
+  assert.match(guide, /禁止按进程名乱杀/);
+  assert.match(guide, /清理绝不删除证据产物|不得删除证据产物/);
+  assert.match(guide, /可执行/);
+
+  assert.match(guide, /features\//);
+  assert.match(guide, /README\.md/);
+  for (const h2 of ["子功能", "用户如何到达", "驱动方式", "注意事项"]) {
+    assert.match(guide, new RegExp(`## .*${h2}`), `missing feature map H2: ${h2}`);
+  }
+  assert.match(guide, /Gotchas/);
+
+  assert.match(guide, /端到端自跑/);
+  assert.match(guide, /Launch[\s\S]*Doctor[\s\S]*Cleanup/);
+  assert.match(guide, /清理后确认证据文件仍存在/);
+  assert.match(guide, /未经自跑的只是草稿/);
+
+  assert.match(guide, /同步复核功能地图/);
+  assert.match(guide, /不在缺前提时弱化验证/);
+
+  const testDesign = read("skills/scd-test/references/test-design.md");
+  assert.ok(
+    testDesign.includes("[项目级活验证技能引导](project-verify-skill.md)"),
+    "test-design.md missing pointer link to project-verify-skill.md",
+  );
+});

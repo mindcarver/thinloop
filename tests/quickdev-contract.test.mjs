@@ -635,3 +635,40 @@ test("Issue #228 B2: acceptance-audit restricts blockers to runtime evidence and
   assert.match(section, /1–5 级阶梯/);
   assert.match(section, /关键安全前提达到的实际等级/);
 });
+
+test("Issue #230 D2: model-routing defines optional .scd/models.json, cross-vendor independence rule, and release-contract links to it", () => {
+  const rel = "skills/scd-quickdev/references/model-routing.md";
+  assert.ok(fs.existsSync(path.join(root, rel)), `missing file: ${rel}`);
+  const doc = read(rel);
+
+  assert.match(doc, /\.scd\/models\.json/);
+  assert.match(doc, /可选/);
+  assert.match(doc, /平滑回退宿主默认|回退(?:到)?宿主默认/);
+  assert.match(doc, /不强制(?:消费者)?创建/);
+  assert.match(doc, /不硬编码单一宿主或厂商专属模型 slug/);
+
+  for (const role of ["implementation", "mechanical", "acceptance", "crossJudgePool"]) {
+    assert.match(doc, new RegExp(`\`${role}\`|\"${role}\"`), `missing role: ${role}`);
+  }
+  for (const tier of ["large", "medium", "small"]) {
+    assert.match(doc, new RegExp(`\`${tier}\`|\"${tier}\"`), `missing budget tier: ${tier}`);
+  }
+
+  assert.match(doc, /"<provider>\/<model>"/);
+  const jsonMatch = doc.match(/```json\n([\s\S]*?)```/);
+  assert.ok(jsonMatch, "missing minimal JSON example");
+  const parsed = JSON.parse(jsonMatch[1]);
+  assert.ok(parsed.roles && parsed.budgetTiers, "JSON example should contain roles and budgetTiers");
+
+  assert.match(doc, /与实施\/父 Agent 不同的厂商/);
+  assert.match(doc, /同一厂商的不同变体模型[\s\S]*不得互充跨厂商独立裁判/);
+  assert.match(doc, /同厂商复核/);
+  assert.match(doc, /未执行跨厂商核验/);
+  assert.match(doc, /不得伪称异构独立/);
+
+  const handoff = release.split("### 验收者交接")[1].split("### Blind-First")[0];
+  assert.ok(
+    handoff.includes("[可选跨厂商模型角色配置](model-routing.md)"),
+    "release-contract.md ### 验收者交接 missing pointer link to model-routing.md",
+  );
+});

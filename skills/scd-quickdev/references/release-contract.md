@@ -109,6 +109,8 @@ L0 与满足「白名单例外」全部条件的 L1 轻量任务，允许主 Age
 
 派发实施或验收子 agent 时，kickoff 第一行必须是『先读 <检出内 skills/scd-quickdev/references/operator-contract.md 的绝对路径>，再做任何事』；契约见 [操作者契约](operator-contract.md)。
 
+按角色分配或跨厂商裁判见 [可选跨厂商模型角色配置](model-routing.md)。
+
 ### Blind-First 两步独立验收（先盲验、后对账）与 `test-review` 门禁
 
 验收者必须严格按 **Blind-First（先盲验、后对账）两步顺序**执行，不得受实施者自检结论锚定偏误影响：
