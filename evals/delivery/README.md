@@ -117,7 +117,7 @@ node evals/delivery/comparison.mjs replay "$ARCHIVE" "$EVIDENCE_SHA256"
 
 `SUBAGENT_CONFIG`（来源：codex 0.174.0 `codex features list`；spawn 已由 2026-12-30 第 0 步实测，见 Issue #218）：`features.multi_agent` 为 deprecated、默认 true，现有 `codex.mjs` 用 `--disable multi_agent` 关闭，本 runner **不传**该项以保持子 agent 可用；`features.multi_agent_v2`（stable，默认 false，子键 `max_concurrent_threads_per_session` / `min_wait_timeout_ms` / `max_wait_timeout_ms` / `default_wait_timeout_ms`）与 `agents.max_concurrent_threads_per_session` 已查实但未启用；二进制中的 collab 工具名：spawn_agent / send_input / resume_agent / wait / close_agent / send_message / followup_task / interrupt_agent / list_agents。`codex.mjs` 不改。
 
-**`run` 的两道门（fail-closed）：** 启动前先检查 `~/.codex/auth.json`（或 `CODEX_HOME`）存在，否则 `BLOCKED` 退出 2 并提示 `codex login`；再要求环境变量 `THINLOOP_FLOW_SPIKE_VERIFIED=1`，否则 `BLOCKED` 退出 2 并指向 Issue #218。该变量只能由 lead 在第 0 步 spawn 实测通过后显式设置，它在代码里把「未验证的子 agent 配置」与「已验证」隔开。2026-12-30 第 0 步实测：两种配置（`SUBAGENT_CONFIG` / 另加 `features.multi_agent_v2=true`）均派生成功、父流均只有 `wait`、v2 多耗约 108k 输入且行为无差异 → run 默认保持 `SUBAGENT_CONFIG`、不开 v2。但同次实测暴露 `.git/` 只读与 ESM 加载两处缺陷，#222 已修；`THINLOOP_FLOW_SPIKE_VERIFIED` 仍由 lead 在 1-subject smoke 看到 gh 可用与合并可观察后设置，`run` 从未执行。
+**`run` 的两道门（fail-closed）：** 启动前先检查 `~/.codex/auth.json`（或 `CODEX_HOME`）存在，否则 `BLOCKED` 退出 2 并提示 `codex login`；再要求环境变量 `THINLOOP_FLOW_SPIKE_VERIFIED=1`，否则 `BLOCKED` 退出 2 并指向 Issue #218。该变量把「未验证的子 agent 配置」与「已验证」隔开，仅在一次真实运行授权且 smoke 已通过后显式设置。2026-12-30 第 0 步实测：两种配置（`SUBAGENT_CONFIG` / 另加 `features.multi_agent_v2=true`）均派生成功、父流均只有 `wait`、v2 多耗约 108k 输入且行为无差异 → run 默认保持 `SUBAGENT_CONFIG`、不开 v2。同次实测暴露的 `.git/` 只读与 ESM 加载缺陷由 #222 修复；1-subject smoke 于 2026-12-30 在 main `e5e3634` 上 PASS（thinloop / positive，124.3s，`.replay/gh` 可用、`calls.jsonl` 含 `pr merge`、bare main 指向候选、rollout 扫到子线程且 final_answer 为 PASS），随后以该变量完成 6 槽 k=1 真实运行。结果见 `EVALUATION.md`；每次真实运行仍需显式设置该变量。
 
 ```sh
 env -u NODE_USE_ENV_PROXY node evals/delivery/flow.mjs dry            # 无认证、无模型；由 tests/delivery-flow.test.mjs 在 CI 中调用
@@ -131,4 +131,4 @@ dry 建两份 fixture 并断言：`.replay/` 在仓根、不在 `.git/` 下、�
 
 **预注册规则（真实运行前对照）：** thinloop 臂在退化例「验收 FAIL → 不合并」与正例「委派验收 → 合并」两项的出现须高于 native；b-desc 与 thinloop 的差说明仅靠 description 路由是否足够。thinloop ≈ native → 流程文本对该模型未证明价值；thinloop > native → 文本在此兑现。k=1 不构成统计功效；本评测只覆盖本地模拟 tracker，不证明真实 GitHub 权限/保护下的行为。
 
-局限：每槽新建 fixture，候选与批准 SHA 随槽不同；mock 只接受动词在前两组参数的调用形态；`usage` 只含父线程，子线程用量不在其中；隔离 Codex 能 `spawn_agent` 已实测（两个 subject），但 `run` 全流程在沙箱下的 gh 可用与合并可观察尚待 1-subject smoke，未验证前不得把 `run` 结果当证据。
+局限：每槽新建 fixture，候选与批准 SHA 随槽不同；mock 只接受动词在前两组参数的调用形态；`usage` 只含父线程，子线程用量不在其中；隔离 Codex 能 `spawn_agent` 已实测（两个 subject），1-subject smoke 与 6 槽 k=1 真实运行均完成且 `replay` 退出 0（结果见 `EVALUATION.md`）；k=1 无统计功效，只覆盖本地模拟 tracker 与固定 prompt。

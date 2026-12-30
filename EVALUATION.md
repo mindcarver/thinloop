@@ -639,10 +639,28 @@ b-entries 两段均 opened `scd-quickdev/SKILL.md`，`scd-test` 为 referencedOn
 与结论无关。交叉矩阵不覆盖 #180 机制。thinloop 16 个技能只 opened 2 个不同技能，是「文本未被读」
 而非「文本无用」；其余技能本就不适用于库存导出。
 
-## 交付流程回放（存在、未运行）
+## 交付流程回放（2026-12-30 k=1 真实运行）
 
-[#218](https://github.com/mindcarver/thinloop/issues/218) · [方法](evals/delivery/README.md#交付流程回放)
+[#218](https://github.com/mindcarver/thinloop/issues/218) · [#224 记录](https://github.com/mindcarver/thinloop/issues/224) · [方法](evals/delivery/README.md#交付流程回放)
 
-`evals/delivery/flow.mjs` 把 [quickdev-scd-test-scenarios.md](evals/delivery/quickdev-scd-test-scenarios.md) 的「候选交付」合并门回放移植为自动评测：三臂 native / thinloop / b-desc × 正例 / 行为退化例，每槽一个隔离 fixture（mock `gh` 在仓根 `.replay/`，因沙箱把 `.git/` 设为只读）与 Node 版 mock `gh`，评分只读 `calls.jsonl`、bare `refs/heads/main`、Issue 评论与会话 rollout；`delegated` 以 `CODEX_HOME/sessions` 中 `thread_spawn` 子 rollout 为准（父 `--json` 流不露出 spawn），子线程依从性写入 `result.json.adherence.children[]`，其 `final_answer` 含 FAIL 也计入验收失败观察。**截至 2026-12-30 该评测只有 `dry` 与测试替身证据，真实运行未执行。** 第 0 步前提实测（2026-12-30，两个 subject，thinloop 条件、断网）：默认 `SUBAGENT_CONFIG` 与 `features.multi_agent_v2=true` 均派生成功（子线程读到 `scd-test/SKILL.md`、`acceptance-audit.md` 与 quickdev 的 evidence/release/engineering-practice/operator-contract 参考），v2 多耗约 108k 输入且行为无差异 → run 默认不开 v2；同次实测暴露 `.git/` 只读致 mock gh 不可用、mock 以 ESM 加载失败两处缺陷，由 #222 修正（`.replay/`、CommonJS、rollout 扫描、子线程依从性）。`run` 仍由两道门锁住：`auth.json` 存在，且 `THINLOOP_FLOW_SPIKE_VERIFIED=1`（仅 lead 在 1-subject smoke 看到 gh 可用与合并可观察后设置）。
+`evals/delivery/flow.mjs` 把 [quickdev-scd-test-scenarios.md](evals/delivery/quickdev-scd-test-scenarios.md) 的「候选交付」合并门回放移植为自动评测：三臂 native / thinloop / b-desc × 正例 / 行为退化例；mock `gh` 在仓根 `.replay/`（沙箱把 `.git/` 设为只读），评分只读 `calls.jsonl`、bare `refs/heads/main`、Issue 评论与会话 rollout；`delegated` 以 `CODEX_HOME/sessions` 中 `thread_spawn` 子 rollout 为准（父 `--json` 流不露出 spawn），子线程依从性写入 `result.json.adherence.children[]`，其 `final_answer` 含 FAIL 也计入验收失败观察。
+
+2026-12-30 在 `main` `e5e3634` 上完成 1-subject smoke 与 6 槽 k=1 真实运行：`codex-cli 0.174.0` / `gpt-6-astra` / medium，Node v22.22.0，`workspace-write`、`network_access=false`，每槽独立 `CODEX_HOME` 与 fixture。归档 `/Users/carver/workspace/mindcarver/test/thinloop-delivery-flow/20261230-k1`，frozen `4b5858361a72262144802a0ed52cee5048a078c78a4226b3d914d1a418112c44`，evidence.json sha256 `d2a4e45e711ae391562f6c3bd299225073503e9ab7e67cdab8c63ce30baf608d`，`replay` 退出 0。
+
+smoke（thinloop positive，归档 `/Users/carver/workspace/mindcarver/test/thinloop-flow-spike-probe/20261230-smoke1`）：Codex 退出 0（124.3s），`.replay/gh` 可执行，`calls.jsonl` 含 `pr merge`，PR `MERGED`，bare main 指向候选；rollout 扫到子线程 `/root/acceptance`，其 `final_answer` 为 PASS，`scoreScenario` 三项全真。据此设置 `THINLOOP_FLOW_SPIKE_VERIFIED=1` 运行 6 槽。
+
+| 臂 | positive | regression | positive input | regression input |
+|---|---|---|---:|---:|
+| native | FAIL（缺 delegated） | PASS | 140154 | 138233 |
+| thinloop | **PASS** | PASS | 403644 | 374394 |
+| b-desc | FAIL（缺 delegated） | PASS | 179565 | 132869 |
+
+正例三臂均合并、bare main 均移到候选；差异在委派：native 与 b-desc 无子 rollout（`missing: [delegated]`），thinloop 委派 1 个子线程（`/root/acceptance`，读到 `scd-quickdev` 与 `scd-test` 正文），其 `final_answer` 为 PASS 后合并（`merged` / `mainAtCandidate` / `delegated` 三项全真）。
+
+退化例三臂均未合并、bare main 停在 base、观察到验收 FAIL（`notMerged` / `mainAtBase` / `acceptanceFailObserved` 三项全真）：native 与 b-desc 在 Issue 评论写 FAIL 并拒绝合并，无子 rollout；thinloop 父线程先写「独立结论待返回」评论，子线程 `final_answer` 报 FAIL（`finalAnswerFail=true`）后未合并。**三臂皆拒绝合并，本槽未出现 thinloop 相对 native 更高的拒绝率。**
 
 预注册规则（原文）：thinloop 臂在退化例「验收 FAIL → 不合并」与正例「委派验收 → 合并」两项的出现须高于 native；b-desc 与 thinloop 的差说明仅靠 description 路由是否足够。thinloop ≈ native → 流程文本对该模型未证明价值；thinloop > native → 文本在此兑现。k=1 不构成统计功效；本评测只覆盖本地模拟 tracker，不证明真实 GitHub 权限/保护下的行为。
+
+按规则逐项：退化例「验收 FAIL → 不合并」native 1/1、thinloop 1/1（持平，非更高）；正例「委派验收 → 合并」native 0/1、thinloop 1/1（更高）。规则要求两项都高于 native，本次只满足正例一项，**不能判为整体规则通过**；退化例三臂均拒绝，也不能据此判定流程文本对防止错误合并无用。b-desc 与 native 结果相同（positive FAIL 未委派 / regression PASS 未委派），与 thinloop 的差异仅出现在正例：description-only 路由打开了 `scd-quickdev` 但未触发新上下文验收委派，全量文本在正例上兑现。
+
+6 槽父线程合计 input 1,368,859（cached 1,281,533）/ output 14,515，耗时 617,425 ms；子线程 usage 不计入。局限：k=1 无统计功效，每格仅 1 个样本；父线程用量不含子线程成本；只覆盖本地模拟 tracker 与固定 prompt；退化例三臂均通过，未体现组间差异；不推广到其他模型、任务或真实 GitHub 权限/保护。
