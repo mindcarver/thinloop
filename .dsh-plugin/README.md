@@ -93,7 +93,8 @@ SCD 管理但不可恢复，就 `agent.steer(...)` 一条纠正消息，让 Agen
   重复 id/key、禁用行、嵌套 group、条件字段、无法读取或无效配置，以及
   未支持的 YAML（如 flow collection、anchor/alias、tag、block scalar）保持
   `MANUAL`，不会凭路径文本猜为成功。任何覆盖操作也保守地要求组合检查；
-  不支持的有效 YAML 不等于安装错误。skills-only 仍是受支持安装形态。
+  不支持的有效 YAML 不等于安装错误。skills-only 仍是受支持安装形态。MANUAL 文案
+  会给出无法解析的文件与行号及语法类别，不回显内容。
 - 运行时行为：临时目录写入一份 `managed_by` 为 `scd-quickdev` 但缺章节的
   `.scd/tasks/current.md`，在该目录运行
   `dsh --profile headless "简单任务"`，确认 Agent 停止前被纠正消息打断、
