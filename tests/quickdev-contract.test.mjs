@@ -569,3 +569,25 @@ test("K3: the two #176 QuickDev reads stay at least 25% below 39,880 UTF-8 bytes
   const bytes = files.reduce((sum, file) => sum + Buffer.byteLength(read("skills/" + file)), 0);
   assert.ok(bytes <= 29_910, `two-stage material: ${bytes} bytes exceeds 29,910`);
 });
+
+test("quickdev release defines verdict drift by patch-id with three dispositions and countersign for gate relaxation", () => {
+  const release = read("skills/scd-quickdev/references/release-contract.md");
+  const independent = release.split("## 独立验收").at(-1);
+  const section = independent.split("### 验收结论的失效判定")[1].split("## 计划批准核对")[0];
+
+  assert.match(section, /node scripts\/verdict-drift\.mjs --verdict <验收SHA> --head <当前HEAD>/);
+  assert.match(section, /绑定 \*\*patch\*\*，不绑 HEAD/);
+  assert.match(section, /git patch-id --stable/);
+  for (const state of ["SAME_PATCH", "NON_CODE_DRIFT", "REVERIFY"]) {
+    assert.match(section, new RegExp(`\`${state}\`（退出 \\d）`), `缺少三态处置: ${state}`);
+  }
+  assert.match(section, /nonCodeFiles/);
+  assert.match(section, /旧 `PASS` 不放行/);
+  assert.match(section, /放宽门禁须 countersign/);
+  assert.match(section, /提高阈值、新增 allowlist\/ignore\/skip、禁用或跳过检查、弱化 lint\/类型\/分支保护/);
+  assert.match(section, /owner 是想要绿的一方，不能自签/);
+  assert.match(section, /存疑一律按代码处理/);
+  assert.equal(fs.existsSync(path.join(root, "scripts/verdict-drift.mjs")), true);
+  assert.match(section, /`skills\/\*\*`、`hooks\/\*\*`、`config\/\*\*`、`contracts\/\*\*`、`\.dsh-plugin\/\*\*`、`AGENTS\.md` 是 Thinloop 运行时载荷，无论扩展名一律按代码处理/);
+  assert.match(section, /等于 merge-base[\s\S]*预期的 fail-closed/);
+});

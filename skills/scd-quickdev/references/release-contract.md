@@ -132,6 +132,17 @@ L0 与满足「白名单例外」全部条件的 L1 轻量任务，允许主 Age
 
 父 Agent 负责交付编排，独立验收者负责验收结论。只有上述高风险边界或仓库强制人工门仍需人工确认。
 
+### 验收结论的失效判定
+
+验收结论绑定 **patch**，不绑 HEAD：rebase 改 SHA 不改 patch 时结论仍成立；绿色 CI 只覆盖一个 head，不覆盖验收结论。合并前运行 `node scripts/verdict-drift.mjs --verdict <验收SHA> --head <当前HEAD>`（可用 `--base` 指定基准，默认 `origin/main`），按 `result` 三态处置：
+
+- `SAME_PATCH`（退出 0）：两个 sha 相对 merge-base 的 `git patch-id --stable` 相同，沿用验收结论。
+- `NON_CODE_DRIFT`（退出 3）：只动非代码路径（测试、文档、lint/类型配置白名单），沿用结论，但在 Issue 评论列出 `nonCodeFiles` 作为噪声，并重跑受这些文件影响的验证命令。
+- `REVERIFY`（退出 1）：任一代码路径已变（含 `.github/workflows/**`、`scripts/**`、`package.json`，CI 与依赖变更按代码处理），重验受影响项，旧 `PASS` 不放行。`skills/**`、`hooks/**`、`config/**`、`contracts/**`、`.dsh-plugin/**`、`AGENTS.md` 是 Thinloop 运行时载荷，无论扩展名一律按代码处理。
+- `--verdict` 指向的提交本身无 patch（等于 merge-base）时，脚本会把 head 的全部文件列为 `changedFiles` 并判 `REVERIFY`，这是预期的 fail-closed。
+
+**放宽门禁须 countersign**：验收者读 diff 时必须单列任何提高阈值、新增 allowlist/ignore/skip、禁用或跳过检查、弱化 lint/类型/分支保护的改动，并在报告里要求根 agent 在 Issue 新签字；owner 是想要绿的一方，不能自签。脚本不是通用 YAML/语义分析，分类只按路径，存疑一律按代码处理。
+
 ## 计划批准核对
 
 按共享计划契约的 L0/L1/L2 分级核对方案批准与开工授权：L1/L2 核对持久计划的精确Git版本、文件清单、实际用户批准依据和开工范围；L0 核对对话与紧凑中文 Issue 中的具体方案、用户实际批准依据、时间及开工范围，并确认未越界触及跨模块架构或高风险人工门。ready不是用户批准；未答保持待定，未覆盖的技术选择或实质变化重新确认。只读审计/状态查询不创建计划，不替用户批准。
