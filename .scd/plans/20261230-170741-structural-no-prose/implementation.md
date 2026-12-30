@@ -1,8 +1,8 @@
 ---
-status: draft
+status: approved
 version: 1
 created_at: 2026-12-30T17:10:08+08:00
-updated_at: 2026-12-30T17:10:08+08:00
+updated_at: 2026-12-30T17:10:46+08:00
 recorded_timezone: Asia/Shanghai
 ---
 
