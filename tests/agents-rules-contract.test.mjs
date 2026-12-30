@@ -160,5 +160,5 @@ test("A1: agents-rules enforces class-of-2 structural promotion, red-on-past-mis
   assert.match(contract, /原因/);
   assert.match(contract, /到期：YYYY-MM-DD/);
   assert.match(contract, /批准人/);
-  assert.match(block, /例外：.*到期\s*YYYY-MM-DD.*批准人/);
+  assert.match(block, /例外：.*到期：YYYY-MM-DD.*批准人/);
 });

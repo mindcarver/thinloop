@@ -48,7 +48,11 @@ function parseArgs(argv) {
       options.format = argv[index + 1];
       index += 1;
     } else if (argument === "--today") {
-      options.today = argv[index + 1];
+      const next = argv[index + 1];
+      if (next === undefined || next.startsWith("--")) {
+        throw new Error("--today requires a YYYY-MM-DD value");
+      }
+      options.today = next;
       index += 1;
     } else if (argument === "--help" || argument === "-h") {
       options.help = true;
@@ -63,8 +67,8 @@ function parseArgs(argv) {
   if (!["json", "text"].includes(options.format)) {
     throw new Error("--format must be json or text");
   }
-  if (options.today !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(options.today)) {
-    throw new Error("--today must use YYYY-MM-DD format");
+  if (options.today !== undefined && !isValidCalendarDate(options.today)) {
+    throw new Error(`--today must be a valid calendar date in YYYY-MM-DD format: ${options.today}`);
   }
 
   return options;
@@ -360,12 +364,28 @@ function deduplicateAndSort(findings) {
   });
 }
 
+function isValidCalendarDate(dateStr) {
+  if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return false;
+  }
+  const [year, month, day] = dateStr.split("-").map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year &&
+    utc.getUTCMonth() === month - 1 &&
+    utc.getUTCDate() === day
+  );
+}
+
 function resolveToday(rawToday) {
   if (rawToday === undefined) {
     return new Date().toISOString().slice(0, 10);
   }
-  if (typeof rawToday !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(rawToday)) {
-    throw new Error("today must use YYYY-MM-DD format");
+  if (!isValidCalendarDate(rawToday)) {
+    throw new Error(`today must be a valid calendar date in YYYY-MM-DD format: ${rawToday}`);
   }
   return rawToday;
 }
@@ -421,21 +441,38 @@ function inspectAgentsRulesBlock(relativePath, content, today) {
       );
     }
 
-    const expiryMatch = line.match(/(?:到期：|到期\s+|expires:\s*)(\d{4}-\d{2}-\d{2})/i);
-    if (expiryMatch && expiryMatch[1] < today) {
+    const expiryPattern = /(?:到期[：:]\s*|到期\s+|expires:\s*)(\d{4}-\d{2}-\d{2})/gi;
+    for (const expiryMatch of line.matchAll(expiryPattern)) {
       const expiryDate = expiryMatch[1];
-      findings.push(
-        makeFinding({
-          category: "maintenance-risk",
-          severity: "medium",
-          confidence: "confirmed",
-          file: relativePath,
-          line: lineNumber,
-          subject: `agents-rule-expired-exception:${expiryDate}:${line.slice(0, 100)}`,
-          message: `AGENTS.md 规则例外已过期（到期日 ${expiryDate}，基准日 ${today}）`,
-          evidence: `${relativePath}:${lineNumber}`,
-        }),
-      );
+      if (!isValidCalendarDate(expiryDate)) {
+        findings.push(
+          makeFinding({
+            category: "maintenance-risk",
+            severity: "medium",
+            confidence: "confirmed",
+            file: relativePath,
+            line: lineNumber,
+            subject: `agents-rule-invalid-exception-date:${expiryDate}:${line.slice(0, 100)}`,
+            message: `AGENTS.md 规则包含非法例外日期（${expiryDate}），待修正`,
+            evidence: `${relativePath}:${lineNumber}`,
+          }),
+        );
+        continue;
+      }
+      if (expiryDate < today) {
+        findings.push(
+          makeFinding({
+            category: "maintenance-risk",
+            severity: "medium",
+            confidence: "confirmed",
+            file: relativePath,
+            line: lineNumber,
+            subject: `agents-rule-expired-exception:${expiryDate}:${line.slice(0, 100)}`,
+            message: `AGENTS.md 规则例外已过期（到期日 ${expiryDate}，基准日 ${today}）`,
+            evidence: `${relativePath}:${lineNumber}`,
+          }),
+        );
+      }
     }
   }
 

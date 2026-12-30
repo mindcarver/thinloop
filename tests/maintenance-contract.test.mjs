@@ -245,3 +245,94 @@ test("A3 boundary: collector skips repositories without AGENTS.md or marker bloc
     fs.rmSync(noMarker, { recursive: true, force: true });
   }
 });
+
+test("Issue #234 E3: collect-signals hardens expiry regex, calendar validation, --today parsing, and rules-block colon", () => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "scd-maintenance-e3-"));
+  const agentsContent = [
+    "<!-- scd-agents-rules:start -->",
+    "- 半角冒号过期。（来源：Issue #10；强制：tests/x.test.mjs；例外：临时 / 到期:2020-01-02 / 批准人：alice）",
+    "- 同行双例外第二个过期。（来源：Issue #11；强制：tests/y.test.mjs；例外1：a / 到期：2099-12-31 / 批准人：a；例外2：b / 到期:2020-03-04 / 批准人：b）",
+    "- 非法公历日。（来源：Issue #12；强制：tests/z.test.mjs；例外：写错 / 到期：2026-02-30 / 批准人：bob）",
+    "- 非法月份日。（来源：Issue #13；强制：tests/w.test.mjs；例外：写错 / EXPIRES: 2026-13-01 / 批准人：bob）",
+    "- 合法闰年与未过期。（来源：Issue #14；强制：tests/v.test.mjs；例外：a / 到期：2026-12-30 / 批准人：c；例外2：b / 到期 2099-01-01 / 批准人：d）",
+    "- 英文大小写过期。（来源：Issue #15；强制：tests/u.test.mjs；例外：old / EXPIRES: 2025-12-31 / 批准人：e）",
+    "<!-- scd-agents-rules:end -->",
+    "",
+  ].join("\n");
+
+  try {
+    fs.writeFileSync(path.join(fixture, "AGENTS.md"), agentsContent, "utf8");
+    const result = collectSignals(fixture, { today: "2026-12-30" });
+    const findings = result.findings.filter((f) => f.file === "AGENTS.md");
+    const byLine = new Map();
+    for (const f of findings) {
+      const list = byLine.get(f.line) ?? [];
+      list.push(f);
+      byLine.set(f.line, list);
+    }
+
+    // 第 2 行：半角 到期: 过期
+    assert.equal(byLine.get(2)?.length, 1, "must flag half-width 到期: expired exception");
+    assert.match(byLine.get(2)[0].message, /2020-01-02/);
+    assert.match(byLine.get(2)[0].message, /过期/);
+
+    // 第 3 行：同行双例外，第二个过期
+    assert.equal(byLine.get(3)?.length, 1, "must flag second expired exception on same line");
+    assert.match(byLine.get(3)[0].message, /2020-03-04/);
+    assert.match(byLine.get(3)[0].message, /过期/);
+
+    // 第 4 行：非法公历日 2026-02-30
+    assert.equal(byLine.get(4)?.length, 1, "must flag invalid calendar date 2026-02-30");
+    assert.match(byLine.get(4)[0].id, /^MAINT-/);
+    assert.match(byLine.get(4)[0].message, /2026-02-30/);
+    assert.match(byLine.get(4)[0].message, /非法例外日期/);
+    assert.doesNotMatch(byLine.get(4)[0].message, /已过期/);
+
+    // 第 5 行：非法公历日 2026-13-01
+    assert.equal(byLine.get(5)?.length, 1, "must flag invalid calendar date 2026-13-01");
+    assert.match(byLine.get(5)[0].id, /^MAINT-/);
+    assert.match(byLine.get(5)[0].message, /2026-13-01/);
+    assert.match(byLine.get(5)[0].message, /非法例外日期/);
+
+    // 第 6 行：当天到期与未过期均保持安静
+    assert.equal(byLine.get(6)?.length ?? 0, 0, "valid unexpired exceptions must stay quiet");
+
+    // 第 7 行：大小写不敏感 EXPIRES: 过期
+    assert.equal(byLine.get(7)?.length, 1, "must flag case-insensitive EXPIRES:");
+    assert.match(byLine.get(7)[0].message, /2025-12-31/);
+    assert.match(byLine.get(7)[0].message, /过期/);
+
+    // 非法 --today（API 与 CLI）
+    assert.throws(() => collectSignals(fixture, { today: "2026-02-30" }), /calendar|date|YYYY-MM-DD|非法|无效/i);
+
+    const cliInvalidDate = spawnSync(
+      process.execPath,
+      [collectorScript, "--root", fixture, "--today", "2026-02-30"],
+      { encoding: "utf8" },
+    );
+    assert.equal(cliInvalidDate.status, 2, `expected exit 2 for invalid --today, got ${cliInvalidDate.status}`);
+
+    // --today 位于末尾缺值
+    const cliMissingAtEnd = spawnSync(
+      process.execPath,
+      [collectorScript, "--root", fixture, "--today"],
+      { encoding: "utf8" },
+    );
+    assert.equal(cliMissingAtEnd.status, 2, `expected exit 2 for trailing --today, got ${cliMissingAtEnd.status}`);
+
+    // --today 后接另一个 -- flag 缺值
+    const cliMissingBeforeFlag = spawnSync(
+      process.execPath,
+      [collectorScript, "--today", "--format", "json"],
+      { encoding: "utf8" },
+    );
+    assert.equal(cliMissingBeforeFlag.status, 2, `expected exit 2 for --today before flag, got ${cliMissingBeforeFlag.status}`);
+
+    // rules-block.md 统一全角 到期：YYYY-MM-DD
+    const rulesBlock = read("skills/scd-agents-rules/assets/rules-block.md");
+    assert.match(rulesBlock, /到期：YYYY-MM-DD/);
+    assert.doesNotMatch(rulesBlock, /到期\s+YYYY-MM-DD/);
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
+});

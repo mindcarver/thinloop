@@ -33,7 +33,7 @@ test("全部 Thinloop Skill 文本载荷均包含中文", () => {
     .flatMap((entry) => collectPayloadFiles(path.join(skillsRoot, entry.name)))
     .sort();
 
-  assert.equal(files.length, 95);
+  assert.equal(files.length, 97);
   assert.ok(files.includes(path.join("skills", "scd-quickdev", "references", "resource-management.md")));
   for (const file of files) {
     assert.match(read(file), han, file);

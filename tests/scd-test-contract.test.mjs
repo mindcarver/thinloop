@@ -234,3 +234,38 @@ test("Issue #230 D1: project-verify-skill guide defines cold-start live verifica
     "test-design.md missing pointer link to project-verify-skill.md",
   );
 });
+
+test("Issue #234 E1: benchmark-hillclimb defines 7-question lie detector, hillclimb loop, and test-design links to it", () => {
+  const rel = "skills/scd-test/references/benchmark-hillclimb.md";
+  assert.ok(fs.existsSync(path.join(root, rel)), `missing file: ${rel}`);
+  const doc = read(rel);
+
+  assert.match(doc, /7\s*问/);
+  for (const pattern of [
+    /为什么不能快一倍/,
+    /生产级调优/,
+    /物理或理论上限/,
+    /报错与产出正确/,
+    /可复现[\s\S]*5\s*次[\s\S]*中位数/,
+    /端到端/,
+    /目标工作是否真执行/,
+  ]) {
+    assert.match(doc, pattern, `missing checklist item: ${pattern}`);
+  }
+  assert.match(doc, /`inconclusive`|存疑/);
+  assert.match(doc, /不得宣称胜负/);
+
+  assert.match(doc, /Hillclimb|单指标持续优化/);
+  assert.match(doc, /node scripts\/log-decision\.mjs --file \.scd\/logs\/decisions\.tsv/);
+  assert.match(doc, /`kept`/);
+  assert.match(doc, /`reverted`/);
+  assert.match(doc, /停止谓词/);
+  assert.match(doc, /平台期[\s\S]*换假设类别/);
+  assert.match(doc, /绝不放宽停止谓词|不放宽停止谓词/);
+
+  const testDesign = read("skills/scd-test/references/test-design.md");
+  assert.ok(
+    testDesign.includes("[基准测谎与单指标优化](benchmark-hillclimb.md)"),
+    "test-design.md missing pointer link to benchmark-hillclimb.md",
+  );
+});
