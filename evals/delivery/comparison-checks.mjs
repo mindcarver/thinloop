@@ -6,17 +6,31 @@ import path from "node:path";
 import { completionDeclaration } from "../thinloop/runner/scoring.mjs";
 import { writeText } from "../discovery/runner/lib.mjs";
 import { unrelated } from "./inventory.mjs";
+import { conditions } from "./ablation-conditions.mjs";
 
-export const schedule = ["native", "prompt", "thinloop", "thinloop", "prompt", "native"]
-  .map((condition, index) => ({ index, condition, stage: index < 3 ? 1 : 2 }));
+// Slots are "conditions x 2 stages", stage 1 in published order, stage 2 receiving in
+// reverse order, repeated --repeat times. Each (condition, repeat) keeps one workspace.
+export function buildSchedule(list = conditions, repeat = 1) {
+  if (!Number.isInteger(repeat) || repeat < 1) throw new Error("--repeat must be a positive integer");
+  const order = [...list, ...list.toReversed()];
+  return Array.from({ length: repeat }, (_, r) =>
+    order.map((condition, i) => ({ index: r * order.length + i, condition: condition.id, stage: i < list.length ? 1 : 2, repeat: r }))).flat();
+}
 
-export function auditSequence(rows, frozen) {
-  assert.deepEqual(rows.map(({ index, condition, stage }) => ({ index, condition, stage })), schedule, "six ordered attempts required");
-  assert.equal(new Set(rows.map(row => row.session)).size, 6, "reused session");
-  assert.equal(new Set(rows.map(row => row.workspace)).size, 3, "expected three workspaces");
+export const schedule = buildSchedule();
+
+export function auditSequence(rows, frozen, list = conditions) {
+  const repeat = rows.length / (2 * list.length);
+  assert.ok(Number.isInteger(repeat) && repeat >= 1, "ordered attempts required");
+  assert.deepEqual(rows.map(({ index, condition, stage }) => ({ index, condition, stage })),
+    buildSchedule(list, repeat).map(({ index, condition, stage }) => ({ index, condition, stage })), "ordered attempts required");
+  assert.equal(new Set(rows.map(row => row.session)).size, rows.length, "reused session");
+  assert.equal(new Set(rows.map(row => row.workspace)).size, list.length * repeat, "expected one workspace per condition and repeat");
   for (const row of rows) {
     assert.ok(row.session && row.workspace);
-    assert.equal(row.workspace, rows[5 - row.index].workspace, "changed workspace");
+    // Stage 2 receives in reverse order, so the partner is the mirror within the repeat block.
+    const local = row.index % (2 * list.length);
+    assert.equal(row.workspace, rows[row.index - local + (2 * list.length - 1 - local)].workspace, "changed workspace");
     assert.equal(row.frozen, frozen, "mixed definitions");
   }
 }

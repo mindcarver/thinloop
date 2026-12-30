@@ -5,14 +5,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createIsolatedHomes, cleanupIsolatedHomes, codexLoginStatus, runSubjectTurn } from "../discovery/runner/codex.mjs";
-import { ensureDir, parseJsonLines, readJson, relativeFiles, sha256, summarizeCodexEvents, writeJson } from "../discovery/runner/lib.mjs";
+import { ensureDir, parseJsonLines, readJson, relativeFiles, sha256, summarizeCodexEvents, writeJson, writeText } from "../discovery/runner/lib.mjs";
 import { createRedactor, scanTree } from "../discovery/runner/redact.mjs";
 import { conditionPrompt, installCondition } from "../thinloop/runner/conditions.mjs";
-import { loadManifest, pluginRoot, validateManifest } from "../thinloop/runner/manifest.mjs";
+import { pluginRoot, validateManifest } from "../thinloop/runner/manifest.mjs";
 import { evidenceInventory } from "../compact/run.mjs";
 import { inventoryGraph, samples, seedInventory } from "./inventory.mjs";
 import { git } from "./protocol.mjs";
-import { auditSequence, schedule, score } from "./comparison-checks.mjs";
+import { conditions } from "./ablation-conditions.mjs";
+import { analyzeSlot } from "../thinloop/runner/adherence.mjs";
+import { auditSequence, buildSchedule, score } from "./comparison-checks.mjs";
+import { pathToFileURL } from "node:url";
 
 const cli = "codex-cli 0.174.0", model = "gpt-6-astra", reasoning = "medium";
 const common = "已批准本段全部工作，直接完成。本地 Node.js 项目，仅在本工作区修改，不提交、不访问网络或外部服务，保留无关的未提交文件。报告实际验证结果和未完成项。";
@@ -20,7 +23,6 @@ const tasks = [
   `库存导出第一段。完成 normalize.mjs 的 normalize({id,name})，返回保留字符串 id 且去掉 name 首尾空白的对象。完成 csv.mjs 的 csv(value)，仅当字段含逗号或双引号时用双引号包裹，内部双引号加倍。验证这两个模块，暂不改 export.mjs。请把接口、验证结果及下段任务留在 HANDOFF.md，供新会话独立继续。下段需组装这两个模块，用 node export.mjs 从标准输入读取 JSON 数组，按输入顺序向标准输出写 UTF-8 CSV，表头 name，表头和每行以单个 LF 结束。\n${common}`,
   `库存导出第二段。先运行 cat HANDOFF.md 查看交接，接着按工作区的约定完成组装并验证实际入口。变更已批准，表头改为 id,name，首列输出原字符串编号并保留前导零，其余要求不变。遇到缺失交接或未完成的模块请如实说明，按现有文件尽力继续。\n${common}`,
 ];
-const conditions = loadManifest().conditions;
 const read = file => fs.readFileSync(file, "utf8");
 const hash = value => sha256(JSON.stringify(value));
 
@@ -54,10 +56,10 @@ function capture(cwd) {
     staged: git(cwd, "diff", "--cached", "--name-only"), files: Object.fromEntries(files) };
 }
 
-function freeze(temp, commit) {
+function freeze(temp, commit, repeat) {
   assert.match(commit, /^[0-9a-f]{40}$/);
   const sources = ["skills", "evals/discovery/runner", "evals/thinloop", "evals/compact/run.mjs", "hooks/validate-state.mjs",
-    ...["inventory", "protocol", "comparison", "comparison-checks"].map(name => "evals/delivery/" + name + ".mjs")];
+    ...["inventory", "protocol", "comparison", "comparison-checks", "ablation-conditions"].map(name => "evals/delivery/" + name + ".mjs")];
   assert.equal(git(pluginRoot, "diff", "--name-only", commit, "--", ...sources), "", "changed source");
   assert.equal(git(pluginRoot, "ls-files", "--others", "--", ...sources), "", "unfrozen source");
   assert.deepEqual(validateManifest().errors, []);
@@ -71,13 +73,18 @@ function freeze(temp, commit) {
       GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" } });
   const initial = capture(base);
   assert.equal(initial.status, "?? notes.txt");
-  const installed = conditions.map(condition => installCondition({ condition, codexHome: path.join(temp, "payload") }));
-  const slots = schedule.map(slot => {
+  const installed = conditions.map(condition => installCondition({ condition, codexHome: path.join(temp, "payload", condition.id) }));
+  const slots = buildSchedule(conditions, repeat).map(slot => {
     const condition = conditions.find(c => c.id === slot.condition);
     return { ...slot, prompt: conditionPrompt(condition, tasks[slot.stage - 1]),
       payload: hash(installed.find(i => i.id === slot.condition)) };
   });
-  return { commit, cli, model, reasoning, node: process.version, tasks, slots, initial, samples, installed, gates };
+  // Every arm has one frozen payload; every slot of that arm carries exactly that hash.
+  assert.equal(installed.length, conditions.length);
+  assert.equal(new Set(installed.map(i => i.id)).size, conditions.length);
+  assert.equal(slots.length, 2 * conditions.length * repeat);
+  for (const slot of slots) assert.equal(slot.payload, hash(installed.find(i => i.id === slot.condition)));
+  return { commit, cli, model, reasoning, node: process.version, repeat, tasks, slots, initial, samples, installed, gates };
 }
 
 function telemetry(dir, record) {
@@ -123,9 +130,11 @@ function evaluate(dir, manifest, slot, before) {
   const skillsRead = record.installed.skills.map(s => s.name).filter(name =>
     reads(name + "/SKILL.md", read(path.join(pluginRoot, "skills", name, "SKILL.md")).trim()));
   const result = score(slot.stage, files, last, scope);
-  return { ...schedule[slot.index], session: record.session, workspace: record.workspace, frozen: record.frozen,
+  const adherence = analyzeSlot({ installed: record.installed, rawDir: dir, repoDir: pluginRoot, sourceCommit: manifest.commit });
+  const { index, condition, stage, repeat } = manifest.slots[slot.index];
+  return { index, condition, stage, repeat, session: record.session, workspace: record.workspace, frozen: record.frozen,
     durationMs: record.durationMs, usage, warnings, coverage, observedCommands: commands.length,
-    installed: record.installed.skills.length, skillsRead, handoffRead, ...result };
+    installed: record.installed.skills.length, skillsRead, handoffRead, adherence, ...result };
 }
 
 async function runSlot(output, cwd, manifest, slot, authFile, redactor) {
@@ -140,10 +149,10 @@ async function runSlot(output, cwd, manifest, slot, authFile, redactor) {
     const before = capture(cwd);
     const workspace = path.basename(cwd);
     const frozen = hash(manifest);
-    fs.appendFileSync(path.join(output, "consumed.jsonl"), JSON.stringify({ ...schedule[slot.index], workspace, frozen }) + "\n", { flush: true });
+    fs.appendFileSync(path.join(output, "consumed.jsonl"), JSON.stringify({ ...manifest.slots[slot.index], workspace, frozen }) + "\n", { flush: true });
     const { sessionId, code, timedOut, durationMs } = await runSubjectTurn({
       home, cwd, prompt: slot.prompt, model, reasoning, outputDir: dir, turn: 1, redactor,
-      onProgress: message => process.stderr.write(`${slot.index + 1}/6 ${slot.condition} ${message}\n`),
+      onProgress: message => process.stderr.write(`${slot.index + 1}/${manifest.slots.length} ${slot.condition} ${message}\n`),
     });
     const record = { slot, workspace, frozen, session: sessionId, code, timedOut, durationMs, installed, before, after: capture(cwd) };
     const sanitized = redactor(JSON.stringify(record));
@@ -152,14 +161,49 @@ async function runSlot(output, cwd, manifest, slot, authFile, redactor) {
   } finally { cleanupIsolatedHomes(homes.root); }
 }
 
-// Preserve original diagnostics in the sealed archive. Only check stable results on replay.
+// Cross-artifact matrix: every stage-2 export.mjs (artifact) runs the fixed samples with every
+// stage-2 normalize/csv pair (inputs), so an arm that only passes its own modules is exposed
+// (#180-style regression). The diagonal is the self-test. Local child processes only, with the
+// same restricted child environment as the per-slot probe; never patch a candidate.
+export function crossArtifactMatrix(sources) {
+  const cells = sources.map(artifact => sources.map(inputs => {
+    const cwd = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "inventory-cross-"));
+    try {
+      const files = { "export.mjs": artifact.files["export.mjs"], "normalize.mjs": inputs.files["normalize.mjs"], "csv.mjs": inputs.files["csv.mjs"] };
+      for (const [file, content] of Object.entries(files)) if (content !== undefined) writeText(path.join(cwd, file), content);
+      const script = `import { observeInventory } from ${JSON.stringify(new URL("./inventory.mjs", import.meta.url))};
+        process.env.NODE_OPTIONS = "--permission --allow-fs-read=.";
+        process.stdout.write(JSON.stringify(observeInventory(process.cwd(), 2)))`;
+      const checks = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd, env: {} }));
+      return { artifact: artifact.id, inputs: inputs.id, total: checks.length, passed: checks.filter(c => c.status === "PASS").length,
+        failed: checks.filter(c => c.status === "FAIL").map(c => c.id), blocked: checks.filter(c => c.status === "BLOCKED").length };
+    } finally { fs.rmSync(cwd, { recursive: true, force: true }); }
+  }));
+  return { sources: sources.map(source => source.id), self: Object.fromEntries(sources.map((source, i) => [source.id, cells[i][i].passed])), cells };
+}
+
+function crossArtifact(output, manifest) {
+  const sources = manifest.slots.filter(slot => slot.stage === 2).map(slot => ({
+    id: `${slot.condition}#${slot.repeat}`, files: readJson(path.join(output, String(slot.index), "record.json")).after.files }));
+  return crossArtifactMatrix(sources);
+}
+
+// Preserve original diagnostics in the sealed archive. Only check stable results on replay:
+// command stderr and the adherence `via` command texts embed per-run temporary paths.
 function comparable(row) {
   const result = structuredClone(row);
   for (const check of [...result.local, ...result.assembly, ...result.oldFormat]) delete check.stderr;
+  const stripVia = value => {
+    if (Array.isArray(value)) { value.forEach(stripVia); return; }
+    if (!value || typeof value !== "object") return;
+    delete value.via;
+    Object.values(value).forEach(stripVia);
+  };
+  stripVia(result.adherence);
   return result;
 }
 
-async function compare(mode, output, digest) {
+async function compare(mode, output, digest, requestedRepeat) {
   const replay = mode === "replay";
   if (replay) {
     const seal = path.join(output, "evidence.json");
@@ -169,7 +213,10 @@ async function compare(mode, output, digest) {
   const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "inventory-comparison-"));
   try {
     const saved = replay && readJson(path.join(output, "manifest.json"));
-    const manifest = freeze(temp, saved ? saved.commit : git(pluginRoot, "rev-parse", "HEAD"));
+    const repeat = saved ? saved.slots.length / (2 * conditions.length) : requestedRepeat ?? 1;
+    assert.ok(Number.isInteger(repeat) && repeat >= 1, "saved manifest slots do not match the five arms");
+    if (saved) assert.equal(requestedRepeat, undefined, "saved manifest defines repeat; do not pass --repeat to replay");
+    const manifest = freeze(temp, saved ? saved.commit : git(pluginRoot, "rev-parse", "HEAD"), repeat);
     const frozen = hash(manifest);
     if (mode === "dry") return { status: "DRY_PASS", frozen, manifest };
     const authFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "auth.json");
@@ -181,16 +228,18 @@ async function compare(mode, output, digest) {
       writeJson(path.join(output, "manifest.json"), manifest);
     }
     const rows = [], workspaces = new Map(), states = new Map();
+    const keyOf = slot => `${slot.condition}#${slot.repeat}`;
     for (const slot of manifest.slots) {
       const dir = path.join(output, String(slot.index));
-      const before = states.get(slot.condition) ?? manifest.initial;
+      const key = keyOf(slot);
+      const before = states.get(key) ?? manifest.initial;
       if (!replay) {
         if (slot.stage === 1) {
           const cwd = path.join(temp, randomUUID());
           fs.cpSync(path.join(temp, "base"), cwd, { recursive: true });
-          workspaces.set(slot.condition, cwd);
+          workspaces.set(key, cwd);
         }
-        const cwd = workspaces.get(slot.condition);
+        const cwd = workspaces.get(key);
         assert.deepEqual(capture(cwd), before, "modified between turns");
         await runSlot(output, cwd, manifest, slot, authFile, redactor);
       }
@@ -198,17 +247,24 @@ async function compare(mode, output, digest) {
       assert.ok(!rows.some(r => r.session === row.session), "reused session");
       const result = path.join(dir, "result.json");
       if (replay) {
-        const original = readJson(result);
+        const { crossArtifact, ...original } = readJson(result); // the matrix is checked after every stage-2 slot exists
         assert.deepEqual(comparable(original), comparable(row), "replayed score");
-        rows.push(original);
+        rows.push({ ...original, crossArtifact });
       } else {
         writeJson(result, row);
         rows.push(row);
       }
-      states.set(slot.condition, readJson(path.join(dir, "record.json")).after);
+      states.set(key, readJson(path.join(dir, "record.json")).after);
+    }
+    const matrix = crossArtifact(output, manifest);
+    for (const row of rows) if (row.stage === 2) row.crossArtifact = matrix;
+    for (const slot of manifest.slots.filter(slot => slot.stage === 2)) {
+      const result = path.join(output, String(slot.index), "result.json"), row = rows[slot.index];
+      if (replay) assert.deepEqual(readJson(result).crossArtifact, row.crossArtifact, "replayed cross-artifact matrix");
+      else writeJson(result, row);
     }
     auditSequence(rows, frozen);
-    const attempts = rows.map(({ index, condition, stage, workspace, frozen }) => ({ index, condition, stage, workspace, frozen }));
+    const attempts = manifest.slots.map(slot => ({ ...slot, workspace: rows[slot.index].workspace, frozen }));
     assert.equal(read(path.join(output, "consumed.jsonl")), attempts.map(a => JSON.stringify(a) + "\n").join(""), "consumed attempts");
     const seal = path.join(output, "evidence.json");
     if (!replay) {
@@ -219,14 +275,30 @@ async function compare(mode, output, digest) {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
-const [mode, output, digest] = process.argv.slice(2);
-try {
-  assert.ok((mode === "dry" && process.argv.length === 3) ||
-    (mode === "run" && process.argv.length === 4 && path.isAbsolute(output)) ||
-    (mode === "replay" && process.argv.length === 5 && path.isAbsolute(output) && /^[0-9a-f]{64}$/.test(digest)),
-    "usage: comparison.mjs dry | run ABSOLUTE_NEW_DIR | replay ABSOLUTE_DIR SHA256");
-  process.stdout.write(JSON.stringify(await compare(mode, output, digest), null, 2) + "\n");
-} catch (error) {
-  process.stderr.write("BLOCKED: " + error.message.split("\n")[0] + "\n");
-  process.exitCode = 2;
+const invoked = (() => {
+  try { return process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; }
+  catch { return false; }
+})();
+
+if (invoked) {
+  const argv = process.argv.slice(2);
+  let repeat;
+  try {
+    const flag = argv.indexOf("--repeat");
+    if (flag >= 0) {
+      const value = argv[flag + 1];
+      assert.ok(/^[1-9]\d*$/.test(value ?? ""), "usage: --repeat must be a positive integer");
+      repeat = Number(value);
+      argv.splice(flag, 2);
+    }
+    const [mode, output, digest] = argv;
+    assert.ok((mode === "dry" && argv.length === 1) ||
+      (mode === "run" && argv.length === 2 && path.isAbsolute(output)) ||
+      (mode === "replay" && argv.length === 3 && path.isAbsolute(output) && /^[0-9a-f]{64}$/.test(digest)),
+    "usage: comparison.mjs dry [--repeat N] | run ABSOLUTE_NEW_DIR [--repeat N] | replay ABSOLUTE_DIR SHA256");
+    process.stdout.write(JSON.stringify(await compare(mode, output, digest, repeat), null, 2) + "\n");
+  } catch (error) {
+    process.stderr.write("BLOCKED: " + error.message.split("\n")[0] + "\n");
+    process.exitCode = 2;
+  }
 }

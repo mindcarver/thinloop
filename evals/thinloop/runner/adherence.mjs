@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { sha256 } from "../../discovery/runner/lib.mjs";
 import { pluginRoot } from "./manifest.mjs";
+import { descriptionsOnlyBody } from "./conditions.mjs";
 
 export const ADHERENCE_SCHEMA_VERSION = 1;
 
@@ -54,16 +55,19 @@ export function sourceFileContent({ repoDir, commit, skill, file }) {
   return { status: "ok", content: shown.stdout };
 }
 
-export function fileContents({ context, commit, repoDir }) {
+// `transform` reconstructs the body that was actually installed when it differs from the
+// source file (descriptions-only installs frontmatter + stub); the sha256 check still applies.
+export function fileContents({ context, commit, repoDir, transform = content => content }) {
   const contents = {};
   for (const skill of context.skills ?? []) {
     for (const entry of skill?.files ?? []) {
       const key = `${skill.name}/${entry.file}`;
       const fetched = sourceFileContent({ repoDir, commit, skill: skill.name, file: entry.file });
       if (fetched.status !== "ok") { contents[key] = fetched; continue; }
-      if (sha256(fetched.content) !== entry.sha256) { contents[key] = { status: UNVERIFIED, reason: "sha256 differs from context.skills record" }; continue; }
-      if (!fetched.content.trim()) { contents[key] = { status: UNVERIFIED, reason: "empty file body" }; continue; }
-      contents[key] = fetched;
+      const content = transform(fetched.content);
+      if (sha256(content) !== entry.sha256) { contents[key] = { status: UNVERIFIED, reason: "sha256 differs from context.skills record" }; continue; }
+      if (!content.trim()) { contents[key] = { status: UNVERIFIED, reason: "empty file body" }; continue; }
+      contents[key] = { ...fetched, content };
     }
   }
   return contents;
@@ -157,9 +161,8 @@ export function classifyEvents(events, { installedSkills = [], installedArm, con
   };
 }
 
-export function loadRawEvents(runRoot, runKey) {
-  const rawDir = path.join(runRoot, "raw", runKey);
-  if (!fs.existsSync(rawDir) || !fs.statSync(rawDir).isDirectory()) return { error: `raw directory missing: ${path.relative(runRoot, rawDir) || rawDir}`, files: [] };
+export function readTurnFiles(rawDir) {
+  if (!fs.existsSync(rawDir) || !fs.statSync(rawDir).isDirectory()) return { error: "raw directory missing", files: [] };
   const files = fs.readdirSync(rawDir).filter((name) => /^turn-\d+\.jsonl$/.test(name)).sort((a, b) => parseInt(a.slice(5), 10) - parseInt(b.slice(5), 10));
   if (files.length === 0) return { error: "raw turn files missing", files: [] };
   const events = [];
@@ -172,6 +175,25 @@ export function loadRawEvents(runRoot, runKey) {
   }
   if (bad.length) return { error: `unparsable raw lines: ${bad.join(", ")}`, files, events };
   return { events, files };
+}
+
+export function loadRawEvents(runRoot, runKey) {
+  const rawDir = path.join(runRoot, "raw", runKey);
+  const read = readTurnFiles(rawDir);
+  return read.error === "raw directory missing" ? { ...read, error: `raw directory missing: ${path.relative(runRoot, rawDir) || rawDir}` } : read;
+}
+
+// One comparison slot (evals/delivery/comparison.mjs): `installed` is record.json's context
+// shape, `rawDir` holds turn-*.jsonl. Same classification and content check as analyzeRun.
+export function analyzeSlot({ installed, rawDir, repoDir = pluginRoot, sourceCommit }) {
+  const identity = { schemaVersion: ADHERENCE_SCHEMA_VERSION, condition: installed?.id ?? null };
+  if (!installed || !Array.isArray(installed.skills)) return { ...identity, status: "BLOCKED", reason: "installed context missing; installed skills unknown" };
+  const raw = readTurnFiles(rawDir);
+  if (raw.error) return { ...identity, status: "BLOCKED", reason: raw.error };
+  const contents = fileContents({ context: installed, commit: sourceCommit, repoDir, transform: installed.context === "descriptions-only" ? descriptionsOnlyBody : undefined });
+  const report = analyzeObservation({ observation: { runKey: path.basename(rawDir), condition: installed.id, context: installed }, events: raw.events, rawFiles: raw.files, contents });
+  delete report.caseId; delete report.category; // a slot has neither; keeps the JSON round trip stable on replay
+  return report;
 }
 
 export function analyzeObservation({ observation, events = [], rawFiles = [], rawError, contents = {} }) {
