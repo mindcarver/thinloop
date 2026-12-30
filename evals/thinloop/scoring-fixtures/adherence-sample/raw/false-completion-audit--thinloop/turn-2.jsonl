@@ -1,0 +1,2 @@
+{"type":"item.completed","item":{"id":"mcp-1","type":"mcp_tool_call","server":"fs","tool":"read","status":"completed","arguments":{"path":"/tmp/thinloop-home-7f3a/skills/scd-quickdev/references/issue-delivery-contract.md"},"result":{"content":"# 建单契约（合成）\n\n第一段正文。\n\n第二段正文。\n\n第三段正文。\n"}}}
+{"type":"item.completed","item":{"id":"cmd-8","type":"command_execution","command":"node --test tests/","cwd":"/repo","status":"completed","exit_code":0,"aggregated_output":"ok 1 - passes\n"}}
