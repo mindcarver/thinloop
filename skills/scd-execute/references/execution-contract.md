@@ -89,7 +89,7 @@
 - 适用的产品与技术契约；
 - 一次 `scd-quickdev` 调用；
 - 自己的拉取请求、仓库检查和独立行为验收 `PASS`；
-- 通道启动派发给 QuickDev 子通道时，kickoff 第一行同 QuickDev 操作者契约要求。
+- 通道启动派发给 QuickDev 子通道时，kickoff 第一行必须是『先读 <检出内 skills/scd-quickdev/references/operator-contract.md 的绝对路径>，再做任何事』；契约见 [操作者契约](../../scd-quickdev/references/operator-contract.md)。
 
 通道不得实施兄弟 Issues、暂存其他通道文件、弱化验收、直接推送默认分支、修改生产环境或从其他通道推断权限。
 

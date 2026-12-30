@@ -144,6 +144,7 @@ test("A4: stale PASS cannot pass and points to the QuickDev verdict drift rule",
 test("execute channel contract defers sub-channel kickoff to the QuickDev operator contract", () => {
   const contract = read("skills/scd-execute/references/execution-contract.md");
   const channel = contract.split("## 通道契约")[1].split("## 串行合并协议")[0];
-  assert.match(channel, /通道启动派发给 QuickDev 子通道时，kickoff 第一行同 QuickDev 操作者契约要求。/);
+  assert.match(channel, /通道启动派发给 QuickDev 子通道时，kickoff 第一行必须是『先读 <[^>]*operator-contract\.md 的绝对路径>，再做任何事』/);
+  assert.match(channel, /\[操作者契约\]\(\.\.\/\.\.\/scd-quickdev\/references\/operator-contract\.md\)/);
   assert.ok(fs.existsSync(path.join(root, "skills/scd-quickdev/references/operator-contract.md")));
 });

@@ -596,4 +596,5 @@ test("quickdev release handoff wires dispatched acceptance sub-agents to the ope
   const handoff = release.split("### 验收者交接")[1].split("### Blind-First")[0];
   assert.match(handoff, /派发实施或验收子 agent 时，kickoff 第一行必须是『先读 <[^>]*operator-contract\.md 的绝对路径>，再做任何事』/);
   assert.match(handoff, /\[操作者契约\]\(operator-contract\.md\)/);
+  assert.ok(fs.existsSync(path.join(root, "skills/scd-quickdev/references/operator-contract.md")));
 });
