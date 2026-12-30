@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +12,10 @@ import {
 } from "../skills/scd-maintenance/scripts/collect-signals.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const collectorScript = path.join(
+  root,
+  "skills/scd-maintenance/scripts/collect-signals.mjs",
+);
 
 function read(relativePath) {
   return fs.readFileSync(path.join(root, relativePath), "utf8");
@@ -116,5 +121,127 @@ test("collector finds deterministic drift and keeps valid references quiet", () 
     assert.match(formatText(result), /Repository maintenance signals/);
   } finally {
     fs.rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test("A2: maintenance defines per-claim prose audit, byte accounting, coupled-test check, and existing ablation entrypoint", () => {
+  const skill = read("skills/scd-maintenance/SKILL.md");
+  const audit = read("skills/scd-maintenance/references/audit-contract.md");
+  const repair = read("skills/scd-maintenance/references/repair-contract.md");
+
+  // 聚焦入口与短单文件免消融出口
+  assert.match(skill, /Agent\s*散文审计/);
+  assert.match(audit, /单短文件|单一短文件/);
+  assert.match(audit, /免消融|跳过消融|不做.*消融/);
+
+  // 字节前后对照 + 逐条 claim 三分法
+  assert.match(audit, /字节/);
+  assert.match(audit, /逐条声明|逐条\s*claim/);
+  assert.match(audit, /复述代码\/类型\/检查/);
+  assert.match(audit, /可机械强制/);
+  assert.match(audit, /不可编码判断/);
+
+  // 耦合契约测试 + 先证红再删重复散文 + 无真实执行代码禁删安全/运行护栏
+  assert.match(repair, /耦合契约测试|耦合测试断言/);
+  assert.match(repair, /历史违例[\s\S]*红/);
+  assert.match(repair, /禁止在检查旁保留重复散文|删除被取代的重复散文/);
+  assert.match(repair, /真实执行代码[\s\S]*不得删除/);
+
+  // 引用既有盲评消融入口与预注册门槛，不另造框架
+  assert.match(audit, /evals\/delivery\/comparison\.mjs/);
+  assert.match(audit, /evals\/delivery\/ablation-conditions\.mjs/);
+  assert.match(audit, /预注册/);
+  assert.match(audit, /不另造/);
+});
+
+test("A3: collector audits AGENTS.md scd-agents-rules block and reports documentationBytes", () => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "scd-maintenance-rules-"));
+  const docs = {
+    "README.md": "# Demo\n",
+    "AGENTS.md": [
+      "# Outside Block",
+      "- 这条块外文本（来源：外部；强制：无（待提升））（例外：原因 / 到期：2020-01-01 / 批准人：alice）",
+      "",
+      "<!-- scd-agents-rules:start -->",
+      "<!-- 由 scd-agents-rules 管理；每条一行，附来源与执行者；块外内容不受影响。-->",
+      "",
+      "- 合法规则带执行者。（来源：Issue #1；强制：tests/a.test.mjs）",
+      "- 待提升规则无执行者。（来源：Issue #2；强制：无（待提升））",
+      "- 旧格式规则缺执行者。（来源：对话 2026-01-01）",
+      "- 过期例外规则。（来源：Issue #3；强制：tests/b.test.mjs；例外：临时兼容 / 到期：2020-01-01 / 批准人：bob）",
+      "- 有效例外规则。（来源：Issue #4；强制：tests/c.test.mjs；例外：过渡期 / 到期：2099-12-31 / 批准人：carol）",
+      "<!-- scd-agents-rules:end -->",
+      "",
+    ].join("\n"),
+  };
+
+  try {
+    for (const [file, content] of Object.entries(docs)) {
+      fs.writeFileSync(path.join(fixture, file), content, "utf8");
+    }
+    const expectedDocBytes =
+      Buffer.byteLength(docs["README.md"], "utf8") +
+      Buffer.byteLength(docs["AGENTS.md"], "utf8");
+
+    const result = collectSignals(fixture, { today: "2026-12-30" });
+    assert.equal(result.inventory.documentationBytes, expectedDocBytes);
+
+    const agentsFindings = result.findings.filter((f) => f.file === "AGENTS.md");
+    assert.equal(
+      agentsFindings.length,
+      3,
+      `expected exactly 3 AGENTS.md rule-block findings, got: ${JSON.stringify(agentsFindings)}`,
+    );
+
+    const byLine = new Map(agentsFindings.map((f) => [f.line, f]));
+    assert.ok(byLine.has(8), "must flag 无（待提升） on line 8");
+    assert.match(byLine.get(8).message, /无（待提升）/);
+    assert.equal(byLine.get(8).confidence, "lead");
+
+    assert.ok(byLine.has(9), "must flag missing 强制： on line 9");
+    assert.match(byLine.get(9).message, /强制：/);
+
+    assert.ok(byLine.has(10), "must flag expired exception on line 10");
+    assert.match(byLine.get(10).message, /2020-01-01/);
+    assert.match(byLine.get(10).message, /过期/);
+
+    // 块外 (line 2)、合法带执行者 (line 7)、有效例外 (line 11) 均不得误报
+    assert.ok(!byLine.has(2), "must ignore text outside scd-agents-rules marker block");
+    assert.ok(!byLine.has(7), "must keep valid enforced rule quiet");
+    assert.ok(!byLine.has(11), "must keep unexpired exception quiet");
+
+    // CLI --today 参数同样可用
+    const cli = spawnSync(
+      process.execPath,
+      [collectorScript, "--root", fixture, "--format", "json", "--today", "2026-12-30"],
+      { encoding: "utf8" },
+    );
+    assert.equal(cli.status, 0, cli.stderr);
+    const parsed = JSON.parse(cli.stdout);
+    assert.equal(parsed.inventory.documentationBytes, expectedDocBytes);
+    assert.equal(parsed.findings.filter((f) => f.file === "AGENTS.md").length, 3);
+  } finally {
+    fs.rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test("A3 boundary: collector skips repositories without AGENTS.md or marker block cleanly", () => {
+  const noAgents = fs.mkdtempSync(path.join(os.tmpdir(), "scd-maintenance-empty-"));
+  const noMarker = fs.mkdtempSync(path.join(os.tmpdir(), "scd-maintenance-nomark-"));
+
+  try {
+    fs.writeFileSync(path.join(noAgents, "README.md"), "# Empty\n", "utf8");
+    const r1 = collectSignals(noAgents, { today: "2026-12-30" });
+    assert.equal(r1.inventory.documentationBytes, Buffer.byteLength("# Empty\n", "utf8"));
+    assert.equal(r1.findings.filter((f) => f.file === "AGENTS.md").length, 0);
+
+    const agentsContent = "# Project Rules\n- Keep things tidy.\n";
+    fs.writeFileSync(path.join(noMarker, "AGENTS.md"), agentsContent, "utf8");
+    const r2 = collectSignals(noMarker, { today: "2026-12-30" });
+    assert.equal(r2.inventory.documentationBytes, Buffer.byteLength(agentsContent, "utf8"));
+    assert.equal(r2.findings.filter((f) => f.file === "AGENTS.md").length, 0);
+  } finally {
+    fs.rmSync(noAgents, { recursive: true, force: true });
+    fs.rmSync(noMarker, { recursive: true, force: true });
   }
 });

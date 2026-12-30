@@ -406,3 +406,12 @@ test("approved evolve specification retains A1 through A13 and shared schema fie
     assert.ok(schema.required.includes(field));
   }
 });
+
+test("A5: evolve diagnosis prefers structural fixes over adding prose for encodable recurring mistakes", () => {
+  const diagnosis = read("skills/scd-evolve/references/diagnosis-contract.md");
+  const trial = read("skills/scd-evolve/references/trial-contract.md");
+
+  assert.match(diagnosis, /可结构编码[\s\S]*结构修复/);
+  assert.match(diagnosis, /追加散文/);
+  assert.match(trial, /source_run_id/);
+});

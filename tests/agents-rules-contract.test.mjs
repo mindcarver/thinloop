@@ -130,3 +130,35 @@ test("agents-rules is registered as the sixteenth governed skill on every surfac
   assert.ok(fs.existsSync(path.join(root, "assets/flows/scd-agents-rules.svg")));
   assert.ok(fs.existsSync(path.join(root, "skills/scd-agents-rules/agents/openai.yaml")));
 });
+
+test("A1: agents-rules enforces class-of-2 structural promotion, red-on-past-mistake gate, zero duplicate prose, and exception triad", () => {
+  const skill = read("skills/scd-agents-rules/SKILL.md");
+  const contract = read(
+    "skills/scd-agents-rules/references/rules-contract.md",
+  );
+  const block = read("skills/scd-agents-rules/assets/rules-block.md");
+
+  // 2 次成类归并
+  assert.match(skill, /2\s*次/);
+  assert.match(contract, /同类[\s\S]*2\s*次|重复[\s\S]*成类/);
+
+  // 四级优先修复（架构 → 类型/检查 → 测试 → 文档）+ 为何未选更高层
+  assert.match(contract, /为何未选更高层/);
+  assert.match(skill, /为何未选更高层/);
+
+  // 历史违例证红门禁与本地/CI 同命令
+  assert.match(contract, /历史违例/);
+  assert.match(contract, /先红|证红/);
+  assert.match(contract, /本地与\s*CI[\s\S]*同一命令|本地\/CI[\s\S]*同命令/);
+
+  // 禁止在检查旁保留重复散文；无真实执行代码不得删安全/运行护栏
+  assert.match(contract, /禁止在检查旁保留重复散文/);
+  assert.doesNotMatch(contract, /再视情况保留或精简规则文本/);
+  assert.match(contract, /真实执行代码[\s\S]*验证通过后/);
+
+  // 规则例外三要素：原因 / 到期：YYYY-MM-DD / 批准人
+  assert.match(contract, /原因/);
+  assert.match(contract, /到期：YYYY-MM-DD/);
+  assert.match(contract, /批准人/);
+  assert.match(block, /例外：.*到期\s*YYYY-MM-DD.*批准人/);
+});

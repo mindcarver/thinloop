@@ -37,7 +37,7 @@ function toPosix(value) {
 }
 
 function parseArgs(argv) {
-  const options = { root: process.cwd(), format: "text" };
+  const options = { root: process.cwd(), format: "text", today: undefined };
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
@@ -46,6 +46,9 @@ function parseArgs(argv) {
       index += 1;
     } else if (argument === "--format") {
       options.format = argv[index + 1];
+      index += 1;
+    } else if (argument === "--today") {
+      options.today = argv[index + 1];
       index += 1;
     } else if (argument === "--help" || argument === "-h") {
       options.help = true;
@@ -59,6 +62,9 @@ function parseArgs(argv) {
   }
   if (!["json", "text"].includes(options.format)) {
     throw new Error("--format must be json or text");
+  }
+  if (options.today !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(options.today)) {
+    throw new Error("--today must use YYYY-MM-DD format");
   }
 
   return options;
@@ -354,11 +360,94 @@ function deduplicateAndSort(findings) {
   });
 }
 
-export function collectSignals(rootInput) {
+function resolveToday(rawToday) {
+  if (rawToday === undefined) {
+    return new Date().toISOString().slice(0, 10);
+  }
+  if (typeof rawToday !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(rawToday)) {
+    throw new Error("today must use YYYY-MM-DD format");
+  }
+  return rawToday;
+}
+
+function inspectAgentsRulesBlock(relativePath, content, today) {
+  const findings = [];
+  const startMarker = "<!-- scd-agents-rules:start -->";
+  const endMarker = "<!-- scd-agents-rules:end -->";
+  const lines = content.split(/\r?\n/);
+
+  let inBlock = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const trimmed = line.trim();
+    if (trimmed === startMarker) {
+      inBlock = true;
+      continue;
+    }
+    if (trimmed === endMarker) {
+      inBlock = false;
+      continue;
+    }
+    if (!inBlock || !line.startsWith("- ")) {
+      continue;
+    }
+
+    const lineNumber = index + 1;
+    if (!line.includes("强制：")) {
+      findings.push(
+        makeFinding({
+          category: "maintenance-risk",
+          severity: "medium",
+          confidence: "confirmed",
+          file: relativePath,
+          line: lineNumber,
+          subject: `agents-rule-missing-enforcer:${line.slice(0, 120)}`,
+          message: "AGENTS.md 规则条目缺少 `强制：` 执行者字段",
+          evidence: `${relativePath}:${lineNumber}`,
+        }),
+      );
+    } else if (/强制：\s*无（待提升）/.test(line)) {
+      findings.push(
+        makeFinding({
+          category: "verification-debt",
+          severity: "low",
+          confidence: "lead",
+          file: relativePath,
+          line: lineNumber,
+          subject: `agents-rule-unpromoted:${line.slice(0, 120)}`,
+          message: "AGENTS.md 规则仍为 `强制：无（待提升）`，建议评估是否下沉为结构检查或测试",
+          evidence: `${relativePath}:${lineNumber}`,
+        }),
+      );
+    }
+
+    const expiryMatch = line.match(/(?:到期：|到期\s+|expires:\s*)(\d{4}-\d{2}-\d{2})/i);
+    if (expiryMatch && expiryMatch[1] < today) {
+      const expiryDate = expiryMatch[1];
+      findings.push(
+        makeFinding({
+          category: "maintenance-risk",
+          severity: "medium",
+          confidence: "confirmed",
+          file: relativePath,
+          line: lineNumber,
+          subject: `agents-rule-expired-exception:${expiryDate}:${line.slice(0, 100)}`,
+          message: `AGENTS.md 规则例外已过期（到期日 ${expiryDate}，基准日 ${today}）`,
+          evidence: `${relativePath}:${lineNumber}`,
+        }),
+      );
+    }
+  }
+
+  return findings;
+}
+
+export function collectSignals(rootInput, options = {}) {
   const root = path.resolve(rootInput);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
     throw new Error(`Repository root is not a directory: ${root}`);
   }
+  const today = resolveToday(options.today);
 
   const fromGit = gitFiles(root);
   const files = (fromGit ?? fallbackFiles(root)).filter((relativePath) => {
@@ -371,6 +460,7 @@ export function collectSignals(rootInput) {
   const { scripts, manifests } = collectPackageScripts(root, files);
   const findings = [];
   let markerCount = 0;
+  let documentationBytes = 0;
 
   for (const relativePath of files) {
     const absolutePath = path.join(root, relativePath);
@@ -379,11 +469,17 @@ export function collectSignals(rootInput) {
     }
 
     const content = fs.readFileSync(absolutePath, "utf8");
-    if (
-      DOC_EXTENSIONS.has(path.extname(relativePath).toLowerCase()) &&
-      !isSupportPath(relativePath)
-    ) {
+    const isDoc = DOC_EXTENSIONS.has(path.extname(relativePath).toLowerCase());
+    if (isDoc) {
+      documentationBytes += Buffer.byteLength(content, "utf8");
+    }
+
+    if (isDoc && !isSupportPath(relativePath)) {
       findings.push(...inspectMarkdownLinks(root, relativePath, content));
+
+      if (path.basename(relativePath) === "AGENTS.md") {
+        findings.push(...inspectAgentsRulesBlock(relativePath, content, today));
+      }
 
       if (manifests.length > 0) {
         for (const documented of documentedNpmCommands(relativePath, content)) {
@@ -423,6 +519,7 @@ export function collectSignals(rootInput) {
       source: fromGit ? "git" : "filesystem",
       files: files.length,
       documentationFiles: docs.length,
+      documentationBytes,
       packageManifests: manifests,
     },
     findings: deduplicateAndSort(findings),
@@ -445,6 +542,7 @@ export function formatText(report) {
     `Root: ${report.root}`,
     `Files: ${report.inventory.files}`,
     `Documentation files: ${report.inventory.documentationFiles}`,
+    `Documentation bytes: ${report.inventory.documentationBytes}`,
     `Findings: ${report.findings.length}`,
   ];
 
@@ -465,7 +563,7 @@ export function formatText(report) {
 function printHelp() {
   process.stdout.write(
     [
-      "Usage: node collect-signals.mjs [--root <repo>] [--format text|json]",
+      "Usage: node collect-signals.mjs [--root <repo>] [--format text|json] [--today YYYY-MM-DD]",
       "",
       "Collect read-only deterministic maintenance signals.",
       "",
@@ -481,7 +579,7 @@ function main() {
       return;
     }
 
-    const report = collectSignals(options.root);
+    const report = collectSignals(options.root, { today: options.today });
     process.stdout.write(
       options.format === "json"
         ? `${JSON.stringify(report, null, 2)}\n`
