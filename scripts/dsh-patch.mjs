@@ -2,12 +2,30 @@
 // format. It is NOT a general YAML parser. Unsupported syntax fails closed so
 // comments, aliases, tags, folded strings or malformed YAML cannot prove a mount.
 export function readDshPatch(text) {
-  const fail = () => { throw new Error("unsupported or malformed patch YAML; verify with dsh --dump-config"); };
+  // Diagnostics name only the line and a stable syntax category. They never echo
+  // line content: patch files can hold tokens or `!!js` expressions that name
+  // environment variables. Only a rejected punctuation run may be quoted.
+  const fail = ({ line, reason } = {}) => {
+    throw new Error(line === undefined ? "unsupported or malformed patch YAML; verify with dsh --dump-config"
+      : `unsupported or malformed patch YAML at line ${line}: ${reason}; verify with dsh --dump-config`);
+  };
+  let current = null;
+  const failHere = reason => fail({ line: current.line, reason });
+  const punctuation = run => (/^[!|>&*\[\]{}]+$/.test(run) ? ` (\`${run}\`) is not supported` : "");
+  const reasonFor = (char, value) => {
+    if (char === "!") return `tag expression${punctuation(value.startsWith("!!") ? "!!" : "!")}`;
+    if (char === "|" || char === ">") return `folded or block scalar${punctuation(char)}`;
+    if ("[]{}".includes(char)) return `flow collection${punctuation(char)}`;
+    if (char === "&" || char === "*") return `anchor or alias${punctuation(char)}`;
+    return `invalid scalar${punctuation(char)}`;
+  };
   const lines = [];
   let ended = false;
   let started = false;
+  let lineNo = 0;
   for (const raw of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
-    if (/[\t\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffe\uffff]/.test(raw)) fail();
+    lineNo++;
+    if (/[\t\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffe\uffff]/.test(raw)) fail({ line: lineNo, reason: "tab or control character" });
     let quote = null;
     let end = raw.length;
     for (let i = 0; i < raw.length; i++) {
@@ -18,14 +36,14 @@ export function readDshPatch(text) {
       else if (char === '"' || char === "'") quote = char;
       else if (char === "#" && (i === 0 || raw[i - 1] === " ")) { end = i; break; }
     }
-    if (quote) fail();
+    if (quote) fail({ line: lineNo, reason: "unterminated quote" });
     const line = raw.slice(0, end).replace(/ +$/, "");
     if (!line) continue;
-    if (ended) fail();
+    if (ended) fail({ line: lineNo, reason: "content after document end" });
     if (line === "---" && lines.length === 0 && !started) { started = true; continue; }
     if (line === "...") { ended = true; continue; }
     const indent = /^ */.exec(line)[0].length;
-    lines.push({ indent, text: line.slice(indent) });
+    lines.push({ indent, text: line.slice(indent), line: lineNo });
   }
   if (lines.length === 0) fail();
   if (lines.length === 1 && lines[0].text === "[]") return [];
@@ -37,19 +55,25 @@ export function readDshPatch(text) {
     if (/^(true|True|TRUE|false|False|FALSE)$/.test(value)) return value.toLowerCase() === "true";
     if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(value)) return Number(value);
     if (value.startsWith('"')) {
-      try { return JSON.parse(value); } catch { fail(); }
+      try { return JSON.parse(value); } catch { failHere("invalid scalar"); }
     }
     if (value.startsWith("'")) {
-      if (!/^'(?:[^']|'')*'$/.test(value)) fail();
+      if (!/^'(?:[^']|'')*'$/.test(value)) failHere("invalid scalar");
       return value.slice(1, -1).replaceAll("''", "'");
     }
-    if (!value || /^[?:,\-\[\]{}#&*!|>'"%@`]/.test(value) ||
-        /[\[\]{}]|:(?:\s|$)|\s[&*!|>]/.test(value)) fail();
+    if (!value) failHere("invalid scalar");
+    const leading = /^[?:,\-\[\]{}#&*!|>'"%@`]/.exec(value)?.[0];
+    const inner = /\s([&*!|>])/.exec(value)?.[1];
+    if (leading) failHere(reasonFor(leading, value));
+    if (inner) failHere(reasonFor(inner, value));
+    if (/[\[\]{}]|:(?:\s|$)/.test(value)) failHere("invalid scalar");
     return value;
   };
   function pair(text, indent, target) {
     const match = /^([A-Za-z_][\w-]*):(?: +(.*))?$/.exec(text);
-    if (!match || ["__proto__", "constructor", "prototype", "__jsExpr"].includes(match[1]) || Object.hasOwn(target, match[1])) fail();
+    if (!match) failHere("malformed mapping row");
+    if (["__proto__", "constructor", "prototype", "__jsExpr"].includes(match[1])) failHere("reserved key");
+    if (Object.hasOwn(target, match[1])) failHere("duplicate key");
     const [, key, value] = match;
     target[key] = value !== undefined ? scalar(value) :
       lines[index]?.indent > indent ? block(lines[index].indent) : null;
@@ -59,6 +83,7 @@ export function readDshPatch(text) {
     if (first !== undefined) pair(first, indent, result);
     while (index < lines.length && lines[index].indent === indent &&
            !/^-(?: |$)/.test(lines[index].text)) {
+      current = lines[index];
       pair(lines[index++].text, indent, result);
     }
     return result;
@@ -68,8 +93,9 @@ export function readDshPatch(text) {
     const result = [];
     while (index < lines.length && lines[index].indent === indent &&
            /^-(?: |$)/.test(lines[index].text)) {
+      current = lines[index];
       const text = lines[index++].text;
-      if (text !== "-" && !/^- [^ ]/.test(text)) fail();
+      if (text !== "-" && !/^- [^ ]/.test(text)) failHere("bare update row");
       const value = text.slice(1).replace(/^ +/, "");
       if (!value) result.push(lines[index]?.indent > indent ? block(lines[index].indent) : null);
       else if (/^[A-Za-z_][\w-]*:(?: |$)/.test(value)) result.push(mapping(indent + 2, value));
@@ -78,7 +104,8 @@ export function readDshPatch(text) {
     return result;
   }
   const result = block(lines[0].indent);
-  if (index !== lines.length || !Array.isArray(result)) fail();
+  if (index !== lines.length) fail({ line: lines[index].line, reason: "unexpected indentation or structure" });
+  if (!Array.isArray(result)) fail({ line: lines[0].line, reason: "document root is not an insertion list" });
   return result;
 }
 
