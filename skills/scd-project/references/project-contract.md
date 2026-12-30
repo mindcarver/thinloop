@@ -167,10 +167,8 @@
 
 三类上游权威产物包括：已确认 PRD（或已确认的仓库原生产品契约，含 `FR-*` 需求）、已就绪 UX 契约（`status: ready`）、已就绪 Architecture / 共享机器可读接口契约（`status: ready`）。
 
-- 仅当项目同时存在**两类及以上**上游权威产物时触发跨产物交叉就绪核对。
-- 只有单一上游产物（例如仅存在已确认 PRD 且未启用 UX 与 Architecture）时不触发跨产物核对，不得伪造空检查。
-- 缺少其中一类产物（例如纯后端项目无 UX，只有已确认 PRD 与已就绪 Architecture / 共享接口契约）时，只核对**已存在的产物对**，跳过未启用维度，不得伪造空检查。
-- 若相关 UX 契约、Architecture 文档或共享接口契约已存在但仍处于 `status: draft`（未就绪），不得按已对齐放行，应将其视为跨产物缺口并阻断受影响节点。
+- 仅当存在**两类及以上**上游权威产物时触发；只有单一产物时不触发，缺少某类（如纯后端无 UX）时只核对**已存在的产物对**，不得伪造空检查。
+- 引用的 UX、Architecture 或共享接口契约已存在但仍为 `status: draft` 时，视为跨产物缺口并阻断受影响节点。
 
 ### 三向一致性核对清单
 
@@ -190,12 +188,12 @@
 
 ### 缺口阻断 `READY` 与责任回流
 
-发现任何跨产物未对齐缺口（例如某条 `FR-*` 无 UX 或接口承接，UX 声明的展示字段、筛选/排序参数、用户操作、权限态或失败/空态/部分成功错误语义在共享接口契约中缺失，三方术语或范围冲突，或引用的上游设计契约仍为 `draft`）时：
+发现上述任一跨产物未对齐缺口（或引用上游设计契约仍为 `draft`）时：
 
-- 受影响的 Delivery Issue **不得标为 `READY`**，必须保持 `BLOCKED`（将精确缺口写入依赖图节点既有的 `blockers` 数组）或 `PLANNED`（切片契约未完成确认时）；
-- 不改变 `scripts/validate-project-graph.mjs` 的 JSON Schema 字段集合，不新增顶层或节点字段，复用 `blockers` 与 `contract` 表达跨产物阻塞；
-- 必须记录精确缺口（受影响节点 ID、缺失或冲突的 `FR-*` / 界面族或视觉 ID `UI-*` / 接口操作、字段或错误码、证据路径与责任归属）；
-- 按最小责任边界回流对应上游技能：
+- 受影响的 Delivery Issue **不得标为 `READY`**，必须保持 `BLOCKED`（写入依赖图既有 `blockers` 数组）或 `PLANNED`；
+- 不改变 `scripts/validate-project-graph.mjs` 的 JSON Schema 字段集合，复用 `blockers` 与 `contract`；
+- 记录精确缺口（受影响节点 ID、缺失或冲突标识、证据路径与责任归属）；
+- 按责任边界回流对应上游技能：
 
 | 缺口类别 | 责任回流技能 |
 |---|---|
@@ -214,33 +212,9 @@
   "schemaVersion": 1,
   "revision": 3,
   "nodes": [
-    {
-      "id": "shared-contract",
-      "issue": 101,
-      "contract": "approved",
-      "delivery": "done",
-      "humanGate": "clear",
-      "dependsOn": [],
-      "blockers": []
-    },
-    {
-      "id": "user-journey",
-      "issue": 102,
-      "contract": "approved",
-      "delivery": "open",
-      "humanGate": "clear",
-      "dependsOn": ["shared-contract"],
-      "blockers": []
-    },
-    {
-      "id": "later-admin-tools",
-      "issue": null,
-      "contract": "planned",
-      "delivery": "open",
-      "humanGate": "clear",
-      "dependsOn": ["user-journey"],
-      "blockers": ["产品规则尚未确认"]
-    }
+    {"id": "shared-contract", "issue": 101, "contract": "approved", "delivery": "done", "humanGate": "clear", "dependsOn": [], "blockers": []},
+    {"id": "user-journey", "issue": 102, "contract": "approved", "delivery": "open", "humanGate": "clear", "dependsOn": ["shared-contract"], "blockers": []},
+    {"id": "later-admin-tools", "issue": null, "contract": "planned", "delivery": "open", "humanGate": "clear", "dependsOn": ["user-journey"], "blockers": ["产品规则尚未确认"]}
   ]
 }
 ```
@@ -268,7 +242,7 @@
 3. `BLOCKED`：人工门等待、存在明确阻塞，或任一依赖不是 DONE；
 4. `READY`：已确认 Issue 没有剩余阻塞，且全部依赖 DONE。
 
-已确认节点必须有 Issue 编号。PLANNED 占位节点不能进入 QuickDev。仅拉取请求合并不能使节点 DONE；必须遵守 QuickDev 的独立验收和 Issue 关闭契约。硬依赖不是 DONE 的 DONE 节点属于无效快照，不是有效完成状态。触发跨产物交叉就绪核对且存在未对齐缺口时，受影响节点必须通过 `blockers` 保持 `BLOCKED`（或保持 `PLANNED`），不得标为 `READY`。
+已确认节点必须有 Issue 编号。PLANNED 不能进入 QuickDev；仅 PR 合并不能使节点 DONE；硬依赖未 DONE 的 DONE 节点无效。跨产物缺口按上节通过 `blockers` 阻断 `READY`。
 
 使用文件运行验证器：
 
@@ -299,12 +273,12 @@ node skills/scd-project/scripts/validate-project-graph.mjs \
 
 ## GitHub Projects 可选投影视图
 
-GitHub Projects v2 仅作为多交付项目或跨 Initiative 协作的**可选、非权威只读投影视图**，用于看板分组、表格筛选与总览展示。
+GitHub Projects v2 是多交付项目或跨 Initiative 的**可选、非权威派生/只读投影视图**（不替代 `交付图` JSON、Issue/PR 与验收证据）。
 
-- **权威边界与 Schema 不变**：`Initiative` 的 `交付图` JSON、实时 Delivery Issues、PR 与独立验收仍是唯一权威状态源。不得把看板列状态当作 `READY`、`DONE` 或人工门依据；不改变 `scripts/validate-project-graph.mjs` 的 JSON Schema 字段集合（不得新增 `projectUrl`、`boardStatus` 等未知字段）。
-- **显式 Opt-in**：仅当目标仓库 `AGENTS.md` 显式声明目标 Project（`Owner` 与 Project URL/编号）、Initiative 填写了 `## 项目看板（可选）`，或用户明确要求创建/关联 Project 时触发；未配置且未明确要求时默认跳过，严禁擅自自动创建 Project。
-- **权限检查与失败降级（best-effort）**：调用 `gh project` 前必须检查当前 `gh` 登录态与 token 是否具备 `project` scope（如 `gh auth status`）。缺失时提示用户执行 `gh auth refresh -s project` 并跳过；无权限、离线、API 限流或命令失败时仅记录脱敏提示与未同步项，绝不阻断 Initiative/Delivery Issue 持久化、依赖图校验、波次执行、合并或关单。
-- **最小派生字段映射**（看板字段只从权威来源单向投影，禁止人工拖动看板列反向覆盖 DAG 或 Issue）：
+- **权威与 Schema 不变**：不得把看板列状态当作 `READY`、`DONE` 或人工门依据；不改 `validate-project-graph.mjs` Schema，禁止人工拖动看板列反向覆盖 DAG 或 Issue，也不作第二需求库/状态库/调度器。
+- **显式 Opt-in**：仅在仓库 `AGENTS.md`、Initiative `## 项目看板（可选）` 声明或用户明确要求时触发；否则跳过，严禁擅自自动创建 Project。
+- **权限与降级（best-effort）**：调用 `gh project` 前检查 `project` scope（如 `gh auth status`）；缺失提示 `gh auth refresh -s project` 并跳过。失败/限流/离线仅记脱敏提示，不阻断任何主流程门禁。
+- **最小单向投影字段**：
 
 | 投影字段 | 派生来源 |
 |---|---|
@@ -314,8 +288,7 @@ GitHub Projects v2 仅作为多交付项目或跨 Initiative 协作的**可选�
 | `依赖摘要` | 节点 `dependsOn` 对应上游 Issue 编号或 `无` |
 | `PR 关联` | 实时关联 PR 编号或 URL |
 
-- **全链路同步时机**：`scd-project` 在创建/关联/重规划时可选挂载并同步初始或变更字段；`scd-execute` 在波次启动、合并解锁与图重算后按 best-effort 刷新；`scd-quickdev` 在进入交付/PR 评审/关单后按 best-effort 刷新；`scd-next` 仅作只读核查，严禁修改看板或凭看板列推断状态。
-- **明确禁止**：不得把 GitHub Projects 作为第二需求库、状态库或任务调度器；不得因看板不同步或同步失败阻断任何主流程门禁。
+- **同步时机**：`scd-project` 创建/关联/重规划、`scd-execute` 波次启动/合并重算、`scd-quickdev` 交付/评审/关单后按 best-effort 刷新；`scd-next` 仅只读核查。
 
 ## 重新规划
 

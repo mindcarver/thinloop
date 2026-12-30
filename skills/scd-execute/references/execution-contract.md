@@ -75,7 +75,7 @@
 }
 ```
 
-每个字段都必须来自实时 Initiative、Delivery Issues、图验证器、仓库状态、可用容量，以及存在时的用户直接覆盖。保持临时，不提交，也不持久化为第二状态数据库。
+每个字段都必须来自实时 Initiative、Delivery Issues、图验证器、仓库状态、可用容量，以及存在时的用户直接覆盖。保持临时，不提交，也不持久化为第二状态数据库。多波次长程执行可选用 `node scripts/log-decision.mjs --file .scd/logs/decisions.tsv ...` 追加决策轨迹（默认不提交，短任务不需要）。
 
 ## 通道契约
 
