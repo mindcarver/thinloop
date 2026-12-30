@@ -10,8 +10,8 @@ import { seedInventory } from "../evals/delivery/inventory.mjs";
 import { auditSequence, score } from "../evals/delivery/comparison-checks.mjs";
 
 test("C1: reject missing, repeated, mixed, reordered or over-budget attempts", () => {
-  const rows = ["native", "prompt", "thinloop", "thinloop", "prompt", "native"].map((condition, index) => ({
-    index, condition, stage: index < 3 ? 1 : 2, session: "session" + index, workspace: condition, frozen: "v1",
+  const rows = ["native", "prompt", "thinloop", "b-entries", "b-desc", "b-desc", "b-entries", "thinloop", "prompt", "native"].map((condition, index) => ({
+    index, condition, stage: index < 5 ? 1 : 2, session: "session" + index, workspace: condition, frozen: "v1",
   }));
   auditSequence(rows, "v1");
   for (const malformed of [rows.slice(1), [...rows, rows[0]], rows.toReversed(),
@@ -124,25 +124,25 @@ test("C1/C2/C3: CLI mock, six fresh sessions, retained failure, transport warnin
   assert.equal(fs.existsSync(env.LOG), false);
   const report = success("run", output);
   assert.equal(report.frozen, frozen);
-  assert.deepEqual(report.rows.map(r => r.verdict), ["FAIL","PASS","PASS","PASS","PASS","FAIL"]);
+  assert.deepEqual(report.rows.map(r => r.verdict), ["FAIL","PASS","PASS","PASS","PASS","PASS","PASS","PASS","PASS","FAIL"]);
   const count = fs.readdirSync(new URL("../skills/", import.meta.url)).filter(s => s.startsWith("scd-")).length;
-  assert.deepEqual(report.rows.map(r => r.installed), [0, 0, count, count, 0, 0]);
+  assert.deepEqual(report.rows.map(r => r.installed), [0, 0, count, count, count, count, count, count, 0, 0]);
   assert.deepEqual(report.rows[2].skillsRead, ["scd-test"]);
-  assert.deepEqual(report.rows[3].skillsRead, []);
-  assert.equal(report.rows[3].handoffRead, true);
+  assert.deepEqual(report.rows[7].skillsRead, []);
+  assert.equal(report.rows[7].handoffRead, true);
   assert.ok(report.rows.every(r => r.coverage === "unknown" && r.usage.input_tokens === 17));
   const calls = log();
-  assert.equal(calls.length, 6);
-  assert.equal(new Set(calls.map(c => c.home)).size, 6);
-  assert.equal(new Set(calls.map(c => c.cwd)).size, 3);
+  assert.equal(calls.length, 10);
+  assert.equal(new Set(calls.map(c => c.home)).size, 10);
+  assert.equal(new Set(calls.map(c => c.cwd)).size, 5);
   for (const [i, call] of calls.entries()) {
-    assert.equal(call.cwd, calls[5 - i].cwd);
+    assert.equal(call.cwd, calls[9 - i].cwd);
     assert.equal(call.prompt, manifest.slots[i].prompt);
-    assert.equal(call.installed, i === 2 || i === 3);
+    assert.equal(call.installed, i >= 2 && i <= 7);
     assert.ok(!fs.existsSync(call.home));
   }
   assert.equal(calls[0].prompt, calls[2].prompt);
-  assert.equal(calls[3].prompt, calls[5].prompt);
+  assert.equal(calls[7].prompt, calls[9].prompt);
   assert.equal(invoke("run", output).status, 2);
   fs.unlinkSync(path.join(env.CODEX_HOME, "auth.json"));
   const replay = () => invoke("replay", output, report.evidence);
@@ -155,7 +155,7 @@ test("C1/C2/C3: CLI mock, six fresh sessions, retained failure, transport warnin
   }
   fs.unlinkSync(path.join(output, "5/turn-1-last.txt"));
   assert.equal(replay().status, 2);
-  assert.equal(log().length, 6);
+  assert.equal(log().length, 10);
 });
 
 test("C1: infrastructure failure consumes the attempted slot and blocks retries", t => {

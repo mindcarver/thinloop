@@ -564,6 +564,10 @@ node evals\score-runs.mjs
 - 独立目录 `20261212-issue176-supplement`，证据清单 SHA-256 为 `d22fea2357e7149c6c8dcbcedb30ff62ac119e471c827cec8823b67a5a837b8c`。同级本地复核脚本 `20261212-issue176-supplement.mjs` 的 SHA-256 为 `147317434cddd3608a034bb36cfef7c880031a1cd6a0c1091502ed763caaa8a5`。归档仅留本机。
 - 在冻结版本的独立副本中，将核对过散列的脚本复制为 `evals/delivery/local-supplement.mjs`。仅使用 `node evals/delivery/local-supplement.mjs verify <原目录> <补充目录> <补充清单SHA256>` 离线复算。它复用冻结评分，检查前五次、第六次中断和补充证据，保留原始 BLOCKED 状态。
 
+### 五臂消融（代码就位，尚未真实运行）
+
+[#211](https://github.com/mindcarver/thinloop/issues/211) 在同一库存导出任务上把三臂扩为五臂：`b-entries` 只装 16 个 `SKILL.md`，`b-desc` 只装 frontmatter 与一行中性桩；每槽 `result.json` 新增依从性（每技能 opened / referencedOnly）与「产物来源 × 输入来源」交叉产物矩阵，`--repeat N` 支持重复取样。见 [五臂消融](evals/delivery/README.md#五臂消融)。截至 2026-12-30 只完成代码与离线测试，真实模型运行未授权、未执行，没有任何消融结论。**不提交任务上的消融不证明流程行为**：该任务明令不提交、范围固定，技能文本在其中的作用远小于真实交付；即使两门都过，也只说明文本在本探针集上未证明价值，流程行为需另测。
+
 ## 2026-12-12 QuickDev 执行成本对照
 
 [#180](https://github.com/mindcarver/thinloop/issues/180) 比较同一库存任务的两个 Thinloop 版本。基准 `0b48514c78f84f9aa7ed8a2f64c167e106d3ffd7`，候选 `a758a8d0734ad1ff2cc337a357675f5c10702fe7`。每版两段，第一段先基准后候选，第二段倒序。沿用 #176 的输入、隔离和评分，仅运行 Thinloop 条件。Node 22.22.0，Codex CLI 0.174.0，gpt-6-astra / medium。四次均完整读取 QuickDev 与 Test 入口，两个新会话均读到交接，笔记和原提交不变。
