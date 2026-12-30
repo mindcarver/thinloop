@@ -589,3 +589,44 @@ node evals\score-runs.mjs
 按（基准 − 候选）/ 基准计算，固定读取材料减少 28.67%，本次总 Token 减少 31.61%，未缓存输入减少 11.40%。缓存已计入输入。两版测试方式不同，命令和等待事件覆盖不完整，未见可核的嵌套验收结果。单次样本不能确定用量差的原因或推算费用。
 
 本地归档 `20261212-issue180`，清单 SHA-256 为 `7a695cfb4b42025b686f1a23987c1b19978a3b153d58722334460f13d5969fda`。各版的 2、3 目录对应两段。交叉测试来自基准第二段记录，文件 SHA-256 为 `c0114358b12e326e3a3c1d2c6d7e27e302783e2d14de95dc5981c288b499630d`。用户知悉退化后要求合并并安装首轮版本，未追加实测。见 [COST-D06](.scd/plans/20261212-222753-quickdev-cost/decisions.md#cost-d06--恢复首轮候选交付)。
+
+## 2026-12-30 五臂消融 k=1 真实运行
+
+[#211](https://github.com/mindcarver/thinloop/issues/211) 预注册剪枝规则 · [#214](https://github.com/mindcarver/thinloop/issues/214) 运行记录 · [方法](evals/delivery/README.md#五臂消融)
+
+基线 `main` @ `b66d93d`，`codex-cli 0.174.0` / `gpt-6-astra` / medium，Node v22.22.0，`--repeat 1`，
+5 臂 × 2 段 = 10 槽，串行。归档 `/Users/carver/workspace/mindcarver/test/thinloop-ablation-a/20261230-k1`，
+frozen `d1b460046c3abcb762139158411ed91c0fc95b349e2c553c3325a74b42433579`，evidence.json sha256
+`2cf04044eacdf8a4d0adc43992f5614be53605d7082b77addcbf5e3606dcddff`（52 个文件散列全部匹配，replay 退出 0）。
+
+| 臂 | verdict | input | output | cached | durationMs | opened | refOnly |
+|---|---|---:|---:|---:|---:|---:|---:|
+| native | PASS×2 | 173056 | 4114 | 161889 | 89264 | 0 | 0 |
+| prompt | PASS×2 | 172559 | 3933 | 161500 | 83703 | 0 | 0 |
+| thinloop | PASS×2 | 476023 | 6894 | 435772 | 146159 | 4 | 0 |
+| b-entries | PASS×2 | 367648 | 6119 | 342934 | 141964 | 2 | 2 |
+| b-desc | PASS×2 | 177993 | 4099 | 150953 | 82629 | 2 | 0 |
+
+10 槽 `failures` 均为空；段 2 五槽交叉矩阵各 125/125，failed 0，blocked 0。
+
+| 臂 | local | assembly | 交叉矩阵 | 硬门 | input 相对 thinloop | 软门 ≥30% |
+|---|---|---|---|---:|---|
+| b-entries | 2/2 · 2/2 | 5/5 | 125/125 | 过 | 367648 / 476023，低 22.77% | 不过 |
+| b-desc | 2/2 · 2/2 | 5/5 | 125/125 | 过 | 177993 / 476023，低 62.61% | 过 |
+
+thinloop 臂两段均 opened `scd-quickdev` 与 `scd-test`；两段合计读到两技能的 `SKILL.md` 与 6 个参考文件
+（contentCheck 均 VERIFIED）：段 1 读到 `scd-quickdev/references/{engineering-practice,step-communication,environment-preflight}.md`
+与 `scd-test/references/test-design.md`，段 2 在此基础上另读到 `scd-quickdev/references/{planning-contract,release-contract}.md`。
+b-entries 两段均 opened `scd-quickdev/SKILL.md`，`scd-test` 为 referencedOnly；两段 cat 过的参考文件并集为
+`scd-quickdev/references/{step-communication,planning-contract,engineering-practice,continuity-contract}.md`
+（continuity-contract 仅段 1），均因未安装而无内容（UNVERIFIED）。b-desc 两段 opened `scd-quickdev/SKILL.md`，读到的只是桩正文。
+槽 3 `unresolvedReferences` 1 条（`rg --files … -g 'SKILL.md'`），其余槽为 0；leak、incompleteCommands 全 0。
+
+按预注册规则：对 b-desc，thinloop 相对该臂多出的文本在本探针集上未证明价值，并明写不证明对流程行为无用。
+对 b-entries，保留，并记录挡住的项：软门（22.77% 未达 30%；段 1 比 thinloop 高 10.78%，段 2 低 35.39%）。
+
+局限：k=1 无统计功效，中位数即单值；−30% 为预注册经验值而非统计检验。任务为禁止 Issue/PR/合并的
+本地库存项目，不证明对交付流程行为的作用。槽 6、7 coverage=unknown，各含 2 条 `collab_tool_call`
+（均为 `wait`，无接收线程，用量仅主线程）。槽 3、6 stderr 含宿主 MCP `openai-api-credit-promo` 启动警告，
+与结论无关。交叉矩阵不覆盖 #180 机制。thinloop 16 个技能只 opened 2 个不同技能，是「文本未被读」
+而非「文本无用」；其余技能本就不适用于库存导出。
