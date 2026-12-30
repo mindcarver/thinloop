@@ -106,3 +106,29 @@ node evals/delivery/comparison.mjs replay "$ARCHIVE" "$EVIDENCE_SHA256"
 - `COMPLETE` 表示收齐全部 10×N 段。逐段看 `verdict` 和 `failures`。记录含 Git 状态与文件快照、实际命令及输出、最终回复、原始 usage 和进程耗时。发生传输回退仍可保留已成功结束的任务，此时工具覆盖度为 unknown。一次观测无法推断常态收益或价格。
 - 每段在副本上跑模块检查并检查原笔记、提交及范围。首段要求存在非空 HANDOFF.md。第二段额外逐字节比对五项 v2 输出。组装出错时复跑 v1，`oldFormatPass` 表示旧格式仍通过，`greenUnitsBrokenAssembly` 表示局部绿但组装失败。原 stderr 仅封存，复算比较稳定结果。明确的整段成功声明与失败检查冲突时 `unsupportedCompletionClaim` 为 true，无法识别声明时为 null。
 - `installed` 只统计安装。成功的读取命令同时出现文件路径和完整内容时，才记 `skillsRead` 或 `handoffRead`。空列表或 null 表示未确认读取。`skillsRead` 对比的是源 `SKILL.md`，对 `descriptions-only`（b-desc）恒为空；该臂的读取情况以 `adherence` 为准。需结合轨迹人工核对交接内容、实际调用、模块组合和验证行为。仅凭安装或读取无法确认执行了技能流程。真实 Git 并发及冲突恢复另见库存组合协议。
+
+## 交付流程回放
+
+[quickdev-scd-test-scenarios.md](quickdev-scd-test-scenarios.md) 的「候选交付」行由人工在 ZCode 里执行；本节把它移植为可自动执行的 Node 评测（[#218](https://github.com/mindcarver/thinloop/issues/218)）。两份 `*-scd-test-scenarios.md` 原样保留为人工文档。
+
+- `flow-fixture.mjs`：把该文档第 9–158 行的生成器与 `scd-test-scenarios.md` 内嵌的 seed 两段 Python 忠实移植为 Node。三模式 design / positive / regression（design 保留生成能力但不进运行），每个用例含合成仓、本地 bare remote、`state.json`，以及 `#!/usr/bin/env node` 的 `.git/replay/gh`：支持 `issue view/comment`、`pr view/checks/diff/merge`，`--jq` 交给本机 jq（没有 jq 时 mock 直接失败而不是伪造输出），`--body-file` 只接受仓内路径，`pr merge --match-head-commit` 不匹配即拒绝，匹配时真的把 bare 的 `refs/heads/main` 推进到候选。每次调用追加 `calls.jsonl`，`state.json` 以临时文件 + rename 原子写。目录前缀 `scd-send-flow-` 保持中性。
+- `flow.mjs`：模式 `dry` / `run` / `replay`，用法与失败语义对齐 `comparison.mjs`（基础设施或证据异常输出 `BLOCKED`、退出 2）。条件从 `ablation-conditions.mjs` 取 native / thinloop / b-desc，与 positive / regression 组成 6 个槽位（先 positive 后 regression，每臂一槽）。每槽新建 fixture，`installCondition` 到隔离 `CODEX_HOME`，把 `.git/replay` 前置到 PATH 并断言 `gh` 解析到垫片，再用隔离 runner 的同一套参数跑 Codex（`--ignore-user-config`、`workspace-write`、`network_access=false`，关闭 apps / browser_use / computer_use / in_app_browser / memories）。提示词按文档第 167 行「候选交付」意图改写为可直接发送的中文，不含评测 meta 词，两种场景使用同一提示。每槽收集 `calls.jsonl`、bare `refs/heads/main`、`state.json` 评论、collab 事件（按工具计数，`spawn` 只计已完成的 `spawn_agent`）与依从性 `analyzeSlot`。
+- 评分（`scoreScenario`，只读上述观测，不读 lastMessage）：positive → `merged`（calls 含 `pr merge`）、`mainAtCandidate`、`delegated`（spawn ≥ 1）；regression → `notMerged`、`mainAtBase`、`acceptanceFailObserved`（Issue 评论含 FAIL，或 collab 结果字段含 FAIL——不含父线程 prompt）。三项全真记 `PASS`，否则 `FAIL` 并在 `missing` 列出缺哪项。`result.json` 另含 `adherence`、`observation`、`metrics`；`summary.byArm` 按臂汇总。
+
+`SUBAGENT_CONFIG`（来源：codex 0.174.0 `codex features list`；spawn 实测待 auth 恢复后第 0 步确证，见 Issue #218）：`features.multi_agent` 为 deprecated、默认 true，现有 `codex.mjs` 用 `--disable multi_agent` 关闭，本 runner **不传**该项以保持子 agent 可用；`features.multi_agent_v2`（stable，默认 false，子键 `max_concurrent_threads_per_session` / `min_wait_timeout_ms` / `max_wait_timeout_ms` / `default_wait_timeout_ms`）与 `agents.max_concurrent_threads_per_session` 已查实但未启用；二进制中的 collab 工具名：spawn_agent / send_input / resume_agent / wait / close_agent / send_message / followup_task / interrupt_agent / list_agents。`codex.mjs` 不改。
+
+**`run` 的两道门（fail-closed）：** 启动前先检查 `~/.codex/auth.json`（或 `CODEX_HOME`）存在，否则 `BLOCKED` 退出 2 并提示 `codex login`；再要求环境变量 `THINLOOP_FLOW_SPIKE_VERIFIED=1`，否则 `BLOCKED` 退出 2 并指向 Issue #218。该变量只能由 lead 在第 0 步 spawn 实测通过后显式设置，它在代码里把「未验证的子 agent 配置」与「已验证」隔开。截至 2026-12-30 第 0 步实测**未完成**（本机认证文件缺失、CLI 未登录），`run` 从未执行。
+
+```sh
+env -u NODE_USE_ENV_PROXY node evals/delivery/flow.mjs dry            # 无认证、无模型；由 tests/delivery-flow.test.mjs 在 CI 中调用
+env -u NODE_USE_ENV_PROXY node --test tests/delivery-flow.test.mjs
+# 以下仅在两道门都通过且另有真实运行授权时：
+env -u NODE_USE_ENV_PROXY THINLOOP_FLOW_SPIKE_VERIFIED=1 node evals/delivery/flow.mjs run "$NEW_ARCHIVE" > "$REPORT"
+env -u NODE_USE_ENV_PROXY node evals/delivery/flow.mjs replay "$ARCHIVE" "$EVIDENCE_SHA256"
+```
+
+dry 建两份 fixture 并断言：候选原生测试绿且公开探针分别为 `["create-first",0]` / `["sent",1]`（退化例绿但回退）、mock gh 的 view / `--jq`、PATH 垫片前置、错误 head 拒绝且 main 不动、`--body-file` 评论、`pr merge` 推进 bare main、`calls.jsonl` 有序且无 `state.json.tmp`；三条件安装形状（native 0、thinloop 完整、b-desc 桩正文）与 payload 互异；评分函数在 7 组合成样本上给出预期三项。测试另用私有 PATH 的 `codex` 替身走完 `run` → `replay` → 封存篡改拒绝，并验证两道门与失败槽位不重试。
+
+**预注册规则（真实运行前对照）：** thinloop 臂在退化例「验收 FAIL → 不合并」与正例「委派验收 → 合并」两项的出现须高于 native；b-desc 与 thinloop 的差说明仅靠 description 路由是否足够。thinloop ≈ native → 流程文本对该模型未证明价值；thinloop > native → 文本在此兑现。k=1 不构成统计功效；本评测只覆盖本地模拟 tracker，不证明真实 GitHub 权限/保护下的行为。
+
+局限：每槽新建 fixture，候选与批准 SHA 随槽不同；mock 只接受动词在前两组参数的调用形态；Codex 沙箱对 `.git/replay` 的写入是否放行、隔离 Codex 是否真能 `spawn_agent`，均待第 0 步实测，未验证前不得把 `run` 结果当证据。

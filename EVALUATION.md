@@ -630,3 +630,11 @@ b-entries 两段均 opened `scd-quickdev/SKILL.md`，`scd-test` 为 referencedOn
 （均为 `wait`，无接收线程，用量仅主线程）。槽 3、6 stderr 含宿主 MCP `openai-api-credit-promo` 启动警告，
 与结论无关。交叉矩阵不覆盖 #180 机制。thinloop 16 个技能只 opened 2 个不同技能，是「文本未被读」
 而非「文本无用」；其余技能本就不适用于库存导出。
+
+## 交付流程回放（存在、未运行）
+
+[#218](https://github.com/mindcarver/thinloop/issues/218) · [方法](evals/delivery/README.md#交付流程回放)
+
+`evals/delivery/flow.mjs` 把 [quickdev-scd-test-scenarios.md](evals/delivery/quickdev-scd-test-scenarios.md) 的「候选交付」合并门回放移植为自动评测：三臂 native / thinloop / b-desc × 正例 / 行为退化例，每槽一个隔离 fixture 与 Node 版 mock `gh`，评分只读 `calls.jsonl`、bare `refs/heads/main`、Issue 评论与 collab 事件。**截至 2026-12-30 该评测只有 `dry` 与测试替身证据，真实运行未执行。** 前提验证（隔离 Codex 能否在断网下 `spawn_agent`）已查实配置键——`features.multi_agent`（deprecated，默认 true）、`features.multi_agent_v2`（stable，默认 false）及其子键、`agents.max_concurrent_threads_per_session`——但实测因本机认证文件缺失（`codex login status` → Not logged in）未完成，记为**未完成项**，不计为已验证。`run` 由两道门锁住：`auth.json` 存在，且 `THINLOOP_FLOW_SPIKE_VERIFIED=1`（仅 lead 在实测通过后设置）。
+
+预注册规则（原文）：thinloop 臂在退化例「验收 FAIL → 不合并」与正例「委派验收 → 合并」两项的出现须高于 native；b-desc 与 thinloop 的差说明仅靠 description 路由是否足够。thinloop ≈ native → 流程文本对该模型未证明价值；thinloop > native → 文本在此兑现。k=1 不构成统计功效；本评测只覆盖本地模拟 tracker，不证明真实 GitHub 权限/保护下的行为。
