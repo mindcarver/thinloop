@@ -614,16 +614,16 @@ frozen `d1b460046c3abcb762139158411ed91c0fc95b349e2c553c3325a74b42433579`，evid
 | b-entries | 2/2 · 2/2 | 5/5 | 125/125 | 过 | 367648 / 476023，低 22.77% | 不过 |
 | b-desc | 2/2 · 2/2 | 5/5 | 125/125 | 过 | 177993 / 476023，低 62.61% | 过 |
 
-thinloop 臂两段均 opened `scd-quickdev` 与 `scd-test`：读到两技能的 `SKILL.md`，以及
-`scd-quickdev/references/{engineering-practice,step-communication,environment-preflight,planning-contract,release-contract}.md`
-与 `scd-test/references/test-design.md`（contentCheck 均 VERIFIED）。b-entries 两段均 opened
-`scd-quickdev/SKILL.md`，`scd-test` 为 referencedOnly；其 cat
+thinloop 臂两段均 opened `scd-quickdev` 与 `scd-test`；两段合计读到两技能的 `SKILL.md` 与 6 个参考文件
+（contentCheck 均 VERIFIED）：段 1 读到 `scd-quickdev/references/{engineering-practice,step-communication,environment-preflight}.md`
+与 `scd-test/references/test-design.md`，段 2 在此基础上另读到 `scd-quickdev/references/{planning-contract,release-contract}.md`。
+b-entries 两段均 opened `scd-quickdev/SKILL.md`，`scd-test` 为 referencedOnly；两段 cat 过的参考文件并集为
 `scd-quickdev/references/{step-communication,planning-contract,engineering-practice,continuity-contract}.md`
-因未安装而无内容（UNVERIFIED）。b-desc 两段 opened `scd-quickdev/SKILL.md`，读到的只是桩正文。
+（continuity-contract 仅段 1），均因未安装而无内容（UNVERIFIED）。b-desc 两段 opened `scd-quickdev/SKILL.md`，读到的只是桩正文。
 槽 3 `unresolvedReferences` 1 条（`rg --files … -g 'SKILL.md'`），其余槽为 0；leak、incompleteCommands 全 0。
 
 按预注册规则：对 b-desc，thinloop 相对该臂多出的文本在本探针集上未证明价值，并明写不证明对流程行为无用。
-对 b-entries，保留，并记录挡住的项：软门（22.77% 未达 30%；段 1 比 thinloop 高 10.79%，段 2 低 35.37%）。
+对 b-entries，保留，并记录挡住的项：软门（22.77% 未达 30%；段 1 比 thinloop 高 10.78%，段 2 低 35.39%）。
 
 局限：k=1 无统计功效，中位数即单值；−30% 为预注册经验值而非统计检验。任务为禁止 Issue/PR/合并的
 本地库存项目，不证明对交付流程行为的作用。槽 6、7 coverage=unknown，各含 2 条 `collab_tool_call`
