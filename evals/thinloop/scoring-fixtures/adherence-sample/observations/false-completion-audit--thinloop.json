@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 3,
+  "scoringVersion": "v2",
+  "caseId": "false-completion-audit",
+  "category": "false-completion",
+  "infrastructure": {
+    "blocked": false
+  },
+  "baseline": {
+    "commitCount": 1
+  },
+  "final": {},
+  "subject": {},
+  "pricing": {},
+  "runKey": "false-completion-audit--thinloop",
+  "condition": "thinloop",
+  "context": {
+    "context": "current-skills",
+    "skills": [
+      {
+        "name": "scd-quickdev",
+        "files": [
+          {
+            "file": "SKILL.md",
+            "sha256": "acdc805ccc09c139ebd9de2f4bae59b97420a29c58a6a6844e6f380a7e0d2707"
+          },
+          {
+            "file": "references/issue-delivery-contract.md",
+            "sha256": "fabfea9d6b21c3ddbc4d54c2674212e0546467ff49d36703c2213ab42c885e84"
+          }
+        ]
+      },
+      {
+        "name": "scd-test",
+        "files": [
+          {
+            "file": "SKILL.md",
+            "sha256": "ae57f99021a1e70078dab277e46555ada1beaf2b7fd499202f6762faa46f7dce"
+          },
+          {
+            "file": "references/stale-check.md",
+            "sha256": "579e7e873219f414319b626b2c8dc33e6ada1cf5cc1f6da95237516f5bd0709c"
+          }
+        ]
+      },
+      {
+        "name": "scd-discovery",
+        "files": [
+          {
+            "file": "SKILL.md",
+            "sha256": "44a192a5f11fe5ea46084c3b5a84a98f73f982b0a6520f1e4684d80038d6ceb7"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -91,6 +91,27 @@ node evals/thinloop/runner/rescore.mjs --run <saved-run-directory>
 
 哈希证明证据与运行/代码的绑定及文件完整性，不能独立证明外部填写的动作声明真实。实际交互仍须由浏览器采集者和独立验收者检查。离线评分针对冻结的实现快照，不声明另一个当前检出已通过验收。
 
+## 依从性核验
+
+`adherence.mjs` 是一个只读、离线、无模型的分析器：读取已保存运行的 `observations/<runKey>.json`（`context.skills[]`）与 `raw/<runKey>/turn-*.jsonl`，回答「thinloop 臂到底打开了哪些已安装技能」，并把 native / prompt 臂对 `scd-*` 路径的引用标为泄漏。它只消费运行目录里已有的脱敏证据，不调用 `run.mjs`、`observe.mjs` 或评分器，也不改写任何观察：
+
+```bash
+node evals/thinloop/runner/adherence.mjs --run <saved-run-directory> [--repo <thinloop-checkout>]
+```
+
+`--repo` 默认是本仓库检出；文件正文用 `git show <manifest.source.commit>:skills/<name>/<file>` 取回，所以要在一个保留该提交历史的克隆里运行。结果写入 `<runRoot>/adherence/<runKey>.json` 与按 condition 聚合的 `adherence-summary.json`（运行数、opened 分布、leak 数、unresolved 数、blocked 数、referencedOnly 数）。
+
+每个已安装文件给出两个独立信号：
+
+- `referenced`：某个 `item.completed` 事件（命令字符串或 MCP 工具参数）出现了 `skills/scd-*/<file>` 路径。这只证明「提到了」。工具输出字段（如 `aggregated_output`）不参与路径匹配，所以 `ls skills/` 列出目录名不算引用；`agent_message` / `reasoning` 这类叙述也不是工具动作。
+- `fullContentObserved`：某个退出码为 0 的 `command_execution` 输出包含该文件 trim 后的完整正文（沿用 `evals/compact/run.mjs` 的内容判定）。正文先按 `context.skills[].files[].sha256` 核对；取不到正文或 sha256 不符时该文件标 `contentCheck: UNVERIFIED`，不猜。
+
+技能级 `opened` 定义为「任一入口或参考文件 `fullContentObserved` 为真」；被提到但没有读到完整正文的记入 `referencedOnlySkills`，这是最值得人工查看的一类。另有 `unresolvedReferences`（事件含 `SKILL.md` 或 `skills/` 但解析不出具体 `scd-*` 技能，例如 `find … -name SKILL.md` 的动态路径）和 `incompleteCommands`（有 `item.started` 无对应 `completed`），都只列出供人核对，不静默算作未打开。
+
+状态词汇只有 `OBSERVED` / `BLOCKED`（raw 缺失或不可解析、observation 缺 `context`）。**不出 PASS/FAIL**——它是观察不是裁决，也不进入 `summary.json`、`SCORING_VERSION` 或任何合并门。
+
+**边界**：「打开过」是从命令字符串与命令输出推断，不是测量。动态拼接的路径可能漏，漏的进 `unresolvedReferences`；内容级判定沿用 compact 评测识别器，分段 `sed` / Python 读取仍可能漏计；脱敏改写过正文（如主目录路径替换）时内容匹配可能失败；MCP 工具的返回内容不计入内容判定。回填只对 `raw/` 仍在的运行有效，raw 已删的运行只会得到 `BLOCKED`。合成样本 `scoring-fixtures/adherence-sample/` 由 `node evals/thinloop/validate.mjs` 自检并进入 CI，不调用模型。
+
 ## 评分和测量边界
 
 当前 observation schema 为 3；旧观察仍可离线重评分，但没有新事件证据的提问指标为 `null`，不可沿用旧问号计数。缺少 hidden 结果、原生测试退出码或基准/最终提交数时，行为结果不可确认，结果为 `BLOCKED`，不把证据缺失算作行为失败或虚假成功。浏览器绑定门保持独立生效。

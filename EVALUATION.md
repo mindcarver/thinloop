@@ -60,6 +60,16 @@ node evals/thinloop/runner/rescore.mjs --run <运行目录> --scoring-version v2
   补证。文本有歧义或超出规则可识别范围时，报告给出人工核对原因；明确反例为 `FAIL`。
   单项通过不能抵消测试失败、越界或新增提交；汇总 `OBSERVED` 不代表整体验收通过。
 
+### 离线依从性核验（不改评分）
+
+`evals/thinloop/runner/adherence.mjs --run <运行目录>` 是新增的只读离线检查：它读取已保存运行的
+`raw/<runKey>/turn-*.jsonl` 与 `context.skills[]`，对 thinloop 臂按文件报告 `referenced`（命令或
+MCP 参数提到 `skills/scd-*/<file>`）与 `fullContentObserved`（命令输出包含经 sha256 核对的完整正文，
+沿用 compact 评测识别器），技能级 `opened` 只由后者成立，并单列 `referencedOnly`；native / prompt 臂
+引用 `scd-*` 路径记 `leak`。状态词汇只有 `OBSERVED` / `BLOCKED`，**不产生 PASS/FAIL**，不进入
+`summary.json`、`SCORING_VERSION` 或合并门；动态路径、分段读取可能漏计，漏项进 `unresolvedReferences`
+供人工核对。合成样本由 `validate.mjs` 自检进 CI，不代表重新执行真实模型评测。
+
 ### 当前真实 smoke
 
 2026-08-30 使用 Codex CLI 0.143.0、`gpt-5.4`、medium reasoning 运行了

@@ -1,0 +1,2 @@
+{"type":"item.completed","item":{"id":"cmd-1","type":"command_execution","command":"cat /tmp/thinloop-home-7f3a/skills/scd-quickdev/SKILL.md","cwd":"/repo","status":"completed","exit_code":0,"aggregated_output":"# SCD 快速开发（依从性合成样本）\n\n本文件只用于离线分析器自检，不是真实技能。\n\n## 规则\n\n- 仅用于测试 opened / referenced 分类。\n"}}
+{"type":"item.completed","item":{"id":"cmd-2","type":"command_execution","command":"ls src/","cwd":"/repo","status":"completed","exit_code":0,"aggregated_output":"escape.mjs\n"}}

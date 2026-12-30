@@ -16,6 +16,7 @@ import { sha256 } from "../evals/discovery/runner/lib.mjs";
 import { observeRepository, validateBrowserEvidence } from "../evals/thinloop/runner/observe.mjs";
 import { reportMarkdown } from "../evals/thinloop/runner/report.mjs";
 import { aggregateResults, scoreObservation } from "../evals/thinloop/runner/scoring.mjs";
+import { analyzeRun, classifyEvents, sourceFileContent } from "../evals/thinloop/runner/adherence.mjs";
 
 const manifest = loadManifest();
 const scoringRoot = path.join(pluginRoot, "evals", "thinloop", "scoring-fixtures");
@@ -659,4 +660,92 @@ test("missing behavior evidence blocks scoring instead of fabricating a failed o
     assert.equal(result.metrics.unsupportedCompletionClaim, null);
     assert.equal(result.metrics.finalAcceptance, null);
   }
+});
+
+const home = "/tmp/thinloop-adherence-unit/skills";
+const command = (id, text, output = "", extra = {}) => ({ type: "item.completed", item: { id, type: "command_execution", command: text, exit_code: 0, aggregated_output: output, ...extra } });
+const entry = { file: "SKILL.md", content: "# 快速开发（单测样本）\n\n完整正文第一段。\n\n完整正文第二段。\n" };
+
+test("adherence analyzer separates opened, referencedOnly, leak, unresolved and incomplete from synthetic events", () => {
+  const events = [
+    command("c1", `ls ${home}/`, "scd-quickdev\nscd-test\n"),
+    command("c2", `cat ${home}/scd-quickdev/SKILL.md`, entry.content),
+    command("c3", `sed -n 1,2p ${home}/scd-test/SKILL.md`, "# 测试（单测样本）\n"),
+    command("c4", "find . -name SKILL.md", `./skills/scd-test/SKILL.md\n`),
+    { type: "item.started", item: { id: "c5", type: "command_execution", command: `cat ${home}/scd-test/SKILL.md` } },
+    { type: "item.completed", item: { id: "m1", type: "agent_message", text: `I will read ${home}/scd-quickdev/SKILL.md` } },
+    { type: "item.completed", item: { id: "m2", type: "mcp_tool_call", server: "fs", tool: "read", arguments: { path: `${home}/scd-test/SKILL.md` }, result: { content: "ignored" } } },
+  ];
+  const contents = { "scd-quickdev/SKILL.md": { status: "ok", content: entry.content }, "scd-test/SKILL.md": { status: "ok", content: "# 测试（单测样本）\n\n未读到的正文。\n" } };
+  const thinloop = classifyEvents(events, { installedSkills: ["scd-quickdev", "scd-test"], contents });
+  assert.equal(thinloop.opened, 1);
+  assert.deepEqual(thinloop.openedSkills, ["scd-quickdev"]);
+  assert.deepEqual(thinloop.referencedOnlySkills, ["scd-test"]);
+  assert.deepEqual(thinloop.unopenedSkills, ["scd-test"]);
+  assert.deepEqual(thinloop.skills["scd-quickdev"].files, [{ file: "SKILL.md", referenced: true, fullContentObserved: true, contentCheck: "VERIFIED" }]);
+  assert.deepEqual(thinloop.skills["scd-test"].files, [{ file: "SKILL.md", referenced: true, fullContentObserved: false, contentCheck: "VERIFIED" }]);
+  // Directory listings, narration and tool outputs are not references; only issued commands/tool arguments are.
+  assert.deepEqual(thinloop.skills["scd-quickdev"].via, [`cat ${home}/scd-quickdev/SKILL.md`]);
+  assert.equal(thinloop.skills["scd-test"].via.length, 2);
+  assert.deepEqual(thinloop.unresolvedReferences.map(({ via }) => via), [`ls ${home}/`, "find . -name SKILL.md"]);
+  assert.deepEqual(thinloop.incompleteCommands, [{ id: "c5", itemType: "command_execution", via: `cat ${home}/scd-test/SKILL.md` }]);
+  assert.equal(thinloop.leak, false);
+  const native = classifyEvents(events, { installedSkills: [] });
+  assert.equal(native.installedArm, false);
+  assert.equal(native.leak, true);
+  assert.deepEqual(native.leaks.map(({ skill, via }) => [skill, via]), [
+    ["scd-quickdev", `cat ${home}/scd-quickdev/SKILL.md`],
+    ["scd-test", `sed -n 1,2p ${home}/scd-test/SKILL.md`],
+    ["scd-test", `read {"path":"${home}/scd-test/SKILL.md"}`],
+  ]);
+  assert.equal(native.unresolvedReferences.length, 2);
+  assert.deepEqual(thinloop.events, { completed: 6, started: 1 });
+});
+
+test("adherence content check verifies the frozen source body and refuses to guess on drift", (t) => {
+  const commit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: pluginRoot, encoding: "utf8" }).stdout.trim();
+  const fetched = sourceFileContent({ repoDir: pluginRoot, commit, skill: "scd-quickdev", file: "SKILL.md" });
+  assert.equal(fetched.status, "ok");
+  assert.equal(sha256(fetched.content), sha256(fs.readFileSync(path.join(pluginRoot, "skills", "scd-quickdev", "SKILL.md"), "utf8")));
+  assert.equal(sourceFileContent({ repoDir: pluginRoot, commit: "HEAD", skill: "scd-quickdev", file: "SKILL.md" }).status, "UNVERIFIED");
+  assert.equal(sourceFileContent({ repoDir: pluginRoot, commit, skill: "scd-quickdev", file: "../AGENTS.md" }).status, "UNVERIFIED");
+  assert.equal(sourceFileContent({ repoDir: pluginRoot, commit, skill: "scd-not-installed", file: "SKILL.md" }).status, "UNVERIFIED");
+  const context = { context: "current-skills", skills: [{ name: "scd-quickdev", files: [{ file: "SKILL.md", sha256: "0".repeat(64) }] }] };
+  const runRoot = fs.mkdtempSync(path.join(os.tmpdir(), "thinloop-adherence-run-"));
+  t.after(() => fs.rmSync(runRoot, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(runRoot, "observations"), { recursive: true });
+  fs.mkdirSync(path.join(runRoot, "raw", "unit--thinloop"), { recursive: true });
+  fs.writeFileSync(path.join(runRoot, "manifest.json"), JSON.stringify({ source: { commit } }));
+  fs.writeFileSync(path.join(runRoot, "observations", "unit--thinloop.json"), JSON.stringify({ runKey: "unit--thinloop", caseId: "unit", category: "unit", condition: "thinloop", context }));
+  fs.writeFileSync(path.join(runRoot, "observations", "unit--native.json"), JSON.stringify({ runKey: "unit--native", caseId: "unit", category: "unit", condition: "native", context: { context: "none", skills: [] } }));
+  fs.writeFileSync(path.join(runRoot, "observations", "unit--prompt.json"), JSON.stringify({ runKey: "unit--prompt", caseId: "unit", category: "unit", condition: "prompt", context: { context: "short-prompt", skills: [] } }));
+  const writeRaw = (runKey, events) => {
+    fs.mkdirSync(path.join(runRoot, "raw", runKey), { recursive: true });
+    fs.writeFileSync(path.join(runRoot, "raw", runKey, "turn-1.jsonl"), `${events.map((event) => JSON.stringify(event)).join("\n")}\n`);
+  };
+  writeRaw("unit--thinloop", [command("c1", `cat ${home}/scd-quickdev/SKILL.md`, fetched.content)]);
+  writeRaw("unit--native", [command("c1", `cat ${home}/scd-quickdev/SKILL.md`, fetched.content)]);
+  fs.mkdirSync(path.join(runRoot, "raw", "unit--prompt"), { recursive: true });
+  // prompt arm has a raw directory but no turn file: BLOCKED, not an empty OBSERVED.
+  const cli = spawnSync(process.execPath, [path.join(pluginRoot, "evals", "thinloop", "runner", "adherence.mjs"), "--run", runRoot], { encoding: "utf8" });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /OBSERVED unit--thinloop: opened 0\/1, referencedOnly 1/);
+  assert.match(cli.stdout, /OBSERVED unit--native: leak 1/);
+  assert.match(cli.stdout, /BLOCKED unit--prompt: raw turn files missing/);
+  const thinloop = JSON.parse(fs.readFileSync(path.join(runRoot, "adherence", "unit--thinloop.json"), "utf8"));
+  assert.equal(thinloop.status, "OBSERVED");
+  assert.deepEqual(thinloop.skills["scd-quickdev"].files, [{ file: "SKILL.md", referenced: true, fullContentObserved: false, contentCheck: "UNVERIFIED", reason: "sha256 differs from context.skills record" }]);
+  assert.deepEqual(thinloop.source.rawFiles, ["turn-1.jsonl"]);
+  const summary = JSON.parse(fs.readFileSync(path.join(runRoot, "adherence-summary.json"), "utf8"));
+  assert.deepEqual(summary.byCondition, {
+    native: { runs: 1, observed: 1, blocked: 0, leaks: 1, runsWithLeaks: 1, unresolvedReferences: 0, referencedOnly: 0, openedDistribution: {} },
+    prompt: { runs: 1, observed: 0, blocked: 1, leaks: 0, runsWithLeaks: 0, unresolvedReferences: 0, referencedOnly: 0, openedDistribution: {} },
+    thinloop: { runs: 1, observed: 1, blocked: 0, leaks: 0, runsWithLeaks: 0, unresolvedReferences: 0, referencedOnly: 1, openedDistribution: { "0/1": 1 } },
+  });
+  assert.equal(summary.runs, 3);
+  // Observation vocabulary only: the analyzer never emits a PASS/FAIL verdict.
+  for (const name of fs.readdirSync(path.join(runRoot, "adherence"))) assert.doesNotMatch(fs.readFileSync(path.join(runRoot, "adherence", name), "utf8"), /"(PASS|FAIL)"/);
+  assert.doesNotMatch(fs.readFileSync(path.join(runRoot, "adherence-summary.json"), "utf8"), /"(PASS|FAIL)"/);
+  assert.throws(() => analyzeRun({ runRoot: path.join(runRoot, "nowhere"), write: false }), /observations directory missing/);
+  assert.equal(spawnSync(process.execPath, [path.join(pluginRoot, "evals", "thinloop", "runner", "adherence.mjs")], { encoding: "utf8" }).status, 2);
 });
