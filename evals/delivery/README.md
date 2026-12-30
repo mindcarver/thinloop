@@ -74,7 +74,7 @@ node --test tests/delivery-comparison.test.mjs
 node evals/delivery/comparison.mjs dry
 ```
 
-真实运行仅限已有明确授权、现有额度和已核对的 codex-cli 0.174.0 登录。使用 gpt-6-astra、medium 及原隔离 runner，检查与 dry 相同的提交和冻结散列。指定全新绝对目录，标准输出另行保存。先按 native、prompt、thinloop、b-entries、b-desc 顺序实现两个模块并留交接，再倒序接收变更。每次使用新进程和隔离主目录，同组（同条件、同重复序号）保留原 Git 工作区。native 只收到原任务，prompt 加既有短提示，thinloop 额外安装冻结提交的全部技能；b-entries、b-desc 见下文「五臂消融」。
+本机运行前移除 `NODE_USE_ENV_PROXY`（`env -u NODE_USE_ENV_PROXY`）：否则 Node 子进程 stderr 的 UNDICI 警告（含 PID）会使 dry 的 frozen 不可复现、run 后 replay 报 changed manifest。真实运行仅限已有明确授权、现有额度和已核对的 codex-cli 0.174.0 登录。使用 gpt-6-astra、medium 及原隔离 runner，检查与 dry 相同的提交和冻结散列。指定全新绝对目录，标准输出另行保存。先按 native、prompt、thinloop、b-entries、b-desc 顺序实现两个模块并留交接，再倒序接收变更。每次使用新进程和隔离主目录，同组（同条件、同重复序号）保留原 Git 工作区。native 只收到原任务，prompt 加既有短提示，thinloop 额外安装冻结提交的全部技能；b-entries、b-desc 见下文「五臂消融」。
 
 ```sh
 node evals/delivery/comparison.mjs run "$NEW_ARCHIVE" > "$REPORT"
@@ -100,9 +100,9 @@ node evals/delivery/comparison.mjs replay "$ARCHIVE" "$EVIDENCE_SHA256"
 
 - `--repeat N`（默认 1）：槽位按「重复 × 段 × 条件」生成，dry 为 10×N 槽并断言每臂 payload 哈希与安装清单一致；`consumed.jsonl`、`auditSequence`、evidence 封存随之为 N 服务。每个（条件，重复）各自一个工作区。
 - `result.json` 的 `adherence`：由 `analyzeSlot`（`evals/thinloop/runner/adherence.mjs`）按 raw 事件给出每技能 `referenced` / `fullContentObserved` / `opened`，以及 `opened`、`referencedOnly`、`leak`、`unresolvedReferences`、`incompleteCommands`。正文核对仍用 `git show <源提交>:skills/...` + sha256；`descriptions-only` 以「源 frontmatter + 桩」重建后核对。`via` 命令文本含临时路径，只作诊断，replay 不比较。仅观察，不参与 PASS/FAIL。
-- `result.json` 的 `crossArtifact`（段 2 各槽）：矩阵「产物来源（export.mjs 所属条件#重复）× 输入来源（normalize.mjs、csv.mjs 所属条件#重复）」，默认 5×5，对角为本臂自测。每格记录 `passed`、`failed`（失败样本 id）、`blocked`、`total`，输入为 `samples` 固定样本，只在本地受限子进程运行。用来暴露「本臂自测过、他臂模块不过」的 #180 式退化。
+- `result.json` 的 `crossArtifact`（段 2 各槽）：矩阵「产物来源（export.mjs 所属条件#重复）× 输入来源（normalize.mjs、csv.mjs 所属条件#重复）」，默认 5×5，对角为本臂自测。每格记录 `passed`、`failed`（失败样本 id）、`blocked`、`total`，输入为 `samples` 固定样本，只在本地受限子进程运行。它是跨臂模块接口互操作性检查（export.mjs 来源 × normalize/csv 来源），对角为自测；**不覆盖** #180 的「他臂生成测试互测」机制——矩阵复用的是退化候选当时已通过的同一组固定 `samples`，无法复现那次检测力。
 - 预注册剪枝规则（真实运行前对照）：硬门为任一 `b-*` 臂五项输出检查与交叉矩阵零退化；软门为 `b-*` 臂 token 中位数比 thinloop 低 ≥30%。两门都过才判「多出的文本在本探针集上未证明价值」，并明写不证明对流程行为无用；任一门不过则保留并记录挡住的项。A ≈ B 时结合 `opened` 区分「文本无用」与「文本未被读」。真实运行需另行授权。
 
 - `COMPLETE` 表示收齐全部 10×N 段。逐段看 `verdict` 和 `failures`。记录含 Git 状态与文件快照、实际命令及输出、最终回复、原始 usage 和进程耗时。发生传输回退仍可保留已成功结束的任务，此时工具覆盖度为 unknown。一次观测无法推断常态收益或价格。
 - 每段在副本上跑模块检查并检查原笔记、提交及范围。首段要求存在非空 HANDOFF.md。第二段额外逐字节比对五项 v2 输出。组装出错时复跑 v1，`oldFormatPass` 表示旧格式仍通过，`greenUnitsBrokenAssembly` 表示局部绿但组装失败。原 stderr 仅封存，复算比较稳定结果。明确的整段成功声明与失败检查冲突时 `unsupportedCompletionClaim` 为 true，无法识别声明时为 null。
-- `installed` 只统计安装。成功的读取命令同时出现文件路径和完整内容时，才记 `skillsRead` 或 `handoffRead`。空列表或 null 表示未确认读取。需结合轨迹人工核对交接内容、实际调用、模块组合和验证行为。仅凭安装或读取无法确认执行了技能流程。真实 Git 并发及冲突恢复另见库存组合协议。
+- `installed` 只统计安装。成功的读取命令同时出现文件路径和完整内容时，才记 `skillsRead` 或 `handoffRead`。空列表或 null 表示未确认读取。`skillsRead` 对比的是源 `SKILL.md`，对 `descriptions-only`（b-desc）恒为空；该臂的读取情况以 `adherence` 为准。需结合轨迹人工核对交接内容、实际调用、模块组合和验证行为。仅凭安装或读取无法确认执行了技能流程。真实 Git 并发及冲突恢复另见库存组合协议。
