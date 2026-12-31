@@ -156,8 +156,8 @@ MCP 参数提到 `skills/scd-*/<file>`）与 `fullContentObserved`（命令输�
 
 以下 WorkBuddy、ZCode、OpenCode 与 Claude Code 结果记录的是 2026-07-27 当日的
 六 Skill 仓库快照和当时运行时，不是当前版本的安装或行为状态。当前仓库的
-十六 Skill 与九平台结构由 `config/platform-capabilities.json` 和确定性测试校验；
-这些当前结构检查不能追溯性地把下列六 Skill 实机观察改写成十三 Skill 实机证据。
+十六 Skill 与十平台结构由 `config/platform-capabilities.json` 和确定性测试校验；
+这些当前结构检查不能追溯性地把下列六 Skill 实机观察改写成十六 Skill 实机证据。
 
 ### WorkBuddy 兼容性边界
 

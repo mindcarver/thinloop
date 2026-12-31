@@ -9,7 +9,7 @@ GitHub Delivery Issue 保存切片边界和验收；多交付项目由 Initiativ
 
 ## 路由原则
 
-`config/routing-kernel.json` 是八条路由的规范事实源，下方受控块由
+`config/routing-kernel.json` 是十条路由的规范事实源，下方受控块由
 `node scripts/sync-routing-kernel.mjs` 生成。具体 Skill 契约仍以各自
 `SKILL.md` 为准。
 

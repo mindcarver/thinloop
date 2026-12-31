@@ -211,21 +211,11 @@ UIUX 设计与页面验收自动使用同一份[页面视觉质量标准](./skil
   </tr>
   <tr>
     <td width="33%" valign="top">
-      <img src="./assets/retro-interview.svg" alt="SCD Agents Rules 复古工程图标" width="92">
-      <h3><a href="./skills/scd-agents-rules/SKILL.md">16 · SCD Agents Rules</a></h3>
-      <p>回顾对话，提炼跨任务成立的仓库规则，确认后写入 AGENTS.md 标记块并暂存。</p>
-      <p><strong>适合：</strong>把反复出现的纠正与偏好整理成每个 Agent 都会读到的全局规则。</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="33%" valign="top">
       <img src="./assets/retro-uiux.png" alt="SCD UI Polish 页面视觉优化图标" width="92">
       <h3><a href="./skills/scd-ui-polish/SKILL.md">13 · SCD UI Polish</a></h3>
       <p>检查已有页面，复用八维视觉标准打磨，并展示真实页面前后对比。</p>
       <p><strong>适合：</strong>已有网页的视觉优化、响应式与交互细节打磨。</p>
     </td>
-  </tr>
-  <tr>
     <td width="33%" valign="top">
       <img src="./assets/retro-discovery.png" alt="SCD Research 产品研究图标" width="92">
       <h3><a href="./skills/scd-research/SKILL.md">14 · SCD Research</a></h3>
@@ -237,6 +227,14 @@ UIUX 设计与页面验收自动使用同一份[页面视觉质量标准](./skil
       <h3><a href="./skills/scd-test/SKILL.md">15 · SCD Test</a></h3>
       <p>从原始要求设计可观察的测试，或核对候选实现与真实验收证据。</p>
       <p><strong>适合：</strong>关键回归场景、被弱化的测试断言和已有交付的独立验收。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="./assets/retro-interview.svg" alt="SCD Agents Rules 复古工程图标" width="92">
+      <h3><a href="./skills/scd-agents-rules/SKILL.md">16 · SCD Agents Rules</a></h3>
+      <p>回顾对话，提炼跨任务成立的仓库规则，确认后写入 AGENTS.md 标记块并暂存。</p>
+      <p><strong>适合：</strong>把反复出现的纠正与偏好整理成每个 Agent 都会读到的全局规则。</p>
     </td>
   </tr>
 </table>
@@ -297,7 +295,7 @@ Research 可以独立回答产品是否值得继续；需要定义产品时，Re
 | 文档 | 内容 |
 |---|---|
 | [工作流与项目状态](./docs/workflow-and-state.md) | 路由原则、Issue/PR 边界、最小状态与契约入口 |
-| [安装与更新指南](./docs/installation.md) | 九类 Agent（含 DeepSeek Harness、Pi、CodeWhale 与 Reasonix）的安装、升级、调用与 Evolve 源码配置 |
+| [安装与更新指南](./docs/installation.md) | 十类 Agent（含 DeepSeek Harness、Pi、CodeWhale 与 Reasonix）的安装、升级、调用与 Evolve 源码配置 |
 | [验证指南](./docs/verification.md) | 仓库校验命令、各 Agent 的运行时证据与已知边界 |
 | [评测说明](./EVALUATION.md) | 评测方法、历史证据与限制 |
 
