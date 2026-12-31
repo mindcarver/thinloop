@@ -44,8 +44,8 @@ $skillRoots = @(
   if ($env:DSH_HOME) { "$env:DSH_HOME\skills" } else { "$env:USERPROFILE\.dsh\skills" }
 )
 $skillNames = @(
-  "scd-discovery", "scd-uiux", "scd-ui-polish", "scd-architecture",
-  "scd-project", "scd-execute", "scd-quickdev", "scd-knowledge", "scd-agents-rules", "scd-maintenance",
+  "scd-discovery", "scd-research", "scd-uiux", "scd-ui-polish", "scd-architecture",
+  "scd-project", "scd-execute", "scd-quickdev", "scd-test", "scd-knowledge", "scd-agents-rules", "scd-maintenance",
   "scd-next",
   "scd-interview",
   "scd-evolve", "scd-reengineering"
@@ -88,8 +88,8 @@ skill_roots=(
   "${DSH_HOME:-$HOME/.dsh}/skills"
 )
 skills=(
-  scd-discovery scd-uiux scd-ui-polish scd-architecture
-  scd-project scd-execute scd-quickdev scd-knowledge scd-agents-rules scd-maintenance scd-next scd-interview scd-evolve
+  scd-discovery scd-research scd-uiux scd-ui-polish scd-architecture
+  scd-project scd-execute scd-quickdev scd-test scd-knowledge scd-agents-rules scd-maintenance scd-next scd-interview scd-evolve
   scd-reengineering
 )
 
