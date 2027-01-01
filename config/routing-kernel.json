@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Thinloop 十条规范路由；其他表面只能从这里生成，不得各自维护路由副本。",
+  "description": "Thinloop 十一条规范路由；其他表面只能从这里生成，不得各自维护路由副本。",
   "routes": [
     {"id":"next","label":"Next","skills":["scd-next"],"markdown":"只问状态、阻塞或下一步 → `scd-next`：只读实时 Issue、PR、Initiative DAG 与验收证据，给出唯一下一行动。","prompt":"Use SCD Next for progress, unfinished work, blockers, or what to do next; read live project evidence and recommend the single next action without changing state."},
     {"id":"understand","label":"Understand","skills":["scd-understand"],"markdown":"只读讲解子系统、特性或流程如何工作 → `scd-understand`：先判复杂度，简单问题单次探索直答，复杂问题拆 2–4 个互不重叠的并行探索角度再合成统一讲解；显式要求批判时按六棱镜量规派独立批评者并由主导四桶裁决；全程只读。","prompt":"Use SCD Understand for read-only explanations of how a subsystem, feature, or flow works; assess complexity first, answer narrow questions in one pass, decompose broad questions into parallel exploration angles and synthesize one coherent explanation, run rubric-based architectural critics only when explicitly asked and adjudicate findings as a pragmatic lead; never modify the repository."},

@@ -261,7 +261,7 @@ node scripts/verify-install.mjs --platform antigravity
    `{"decision":"continue","reason":...}`；遇到 `USER_CANCELED`、`ERROR`、
    `MAX_INVOCATIONS` 或 `continuationActive: true` 时返回 `{}` 直接放行，避免
    与用户取消冲突或死循环。
-3. `rules/AGENTS.md`：仅包含由 `config/routing-kernel.json` 渲染出的十条
+3. `rules/AGENTS.md`：仅包含由 `config/routing-kernel.json` 渲染出的十一条
    Thinloop Routing Kernel（无 YAML frontmatter，绝不包含 Thinloop 仓库自用的
    `Thinloop Delivery Default`）。
 4. `skills` 源码软链：指向源码仓库 `skills/`，自动暴露全部十七个 Skill。
