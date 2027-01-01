@@ -211,9 +211,9 @@ test("ablation (a): comparison dry passes with 10 slots and with 20 slots under 
   const payloads = once.manifest.installed.map(i => sha256Of(JSON.stringify(i)));
   assert.equal(new Set(payloads).size, 5, "five distinct payloads");
   for (const slot of twice.manifest.slots) assert.equal(slot.payload, payloads[arms.indexOf(slot.condition)]);
-  assert.deepEqual(once.manifest.installed.find(i => i.id === "b-entries").skills.map(s => s.files.map(f => f.file)), Array.from({ length: 16 }, () => ["SKILL.md"]));
-  assert.deepEqual(once.manifest.installed.find(i => i.id === "b-desc").skills.map(s => s.files.map(f => f.file)), Array.from({ length: 16 }, () => ["SKILL.md"]));
-  assert.ok(once.manifest.installed.find(i => i.id === "thinloop").skills.flatMap(s => s.files).length > 16);
+  assert.deepEqual(once.manifest.installed.find(i => i.id === "b-entries").skills.map(s => s.files.map(f => f.file)), Array.from({ length: 17 }, () => ["SKILL.md"]));
+  assert.deepEqual(once.manifest.installed.find(i => i.id === "b-desc").skills.map(s => s.files.map(f => f.file)), Array.from({ length: 17 }, () => ["SKILL.md"]));
+  assert.ok(once.manifest.installed.find(i => i.id === "thinloop").skills.flatMap(s => s.files).length > 17);
   assert.equal(spawnSync(process.execPath, ["evals/delivery/comparison.mjs", "dry", "--repeat", "0"], { cwd, encoding: "utf8" }).status, 2);
 });
 
@@ -240,9 +240,9 @@ test("ablation (b): entries-only installs only SKILL.md; descriptions-only keeps
       for (const file of skill.files) assert.equal(file.sha256, sha256Of(fs.readFileSync(path.join(skills, skill.name, file.file))), "recorded sha256 is the real installed hash");
     }
   }
-  assert.equal(entries.skills.flatMap(s => s.files).length, 16);
-  assert.equal(desc.skills.flatMap(s => s.files).length, 16);
-  assert.ok(full.skills.flatMap(s => s.files).length > 16, "current-skills still copies whole directories");
+  assert.equal(entries.skills.flatMap(s => s.files).length, 17);
+  assert.equal(desc.skills.flatMap(s => s.files).length, 17);
+  assert.ok(full.skills.flatMap(s => s.files).length > 17, "current-skills still copies whole directories");
   for (const root of ["entries", "desc"]) {
     const skills = path.join(home, root, "skills");
     assert.deepEqual(fs.readdirSync(skills, { recursive: true }).filter(name => fs.statSync(path.join(skills, name)).isDirectory() && name.includes(path.sep)), [], "no skill sub-directories");
@@ -284,7 +284,7 @@ test("ablation (c): analyzeSlot classifies opened / referencedOnly / leak on syn
   ]), repoDir: cwd, sourceCommit: commit });
   assert.equal(report.status, "OBSERVED");
   assert.equal(report.condition, "thinloop");
-  assert.equal(report.installed, 16);
+  assert.equal(report.installed, 17);
   assert.equal(report.opened, 1);
   assert.equal(report.referencedOnly, 1);
   assert.deepEqual(report.openedSkills, ["scd-quickdev"]);

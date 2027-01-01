@@ -1,0 +1,4 @@
+interface:
+  display_name: "SCD 子系统理解"
+  short_description: "只读讲解子系统如何工作并可选架构批判"
+  default_prompt: "使用 $scd-understand 只读回答『X 是怎么实现的』：先判复杂度，简单问题单次探索直答，复杂问题拆 2–4 个互不重叠的并行探索角度再由独立讲解者合成总览、关键概念、工作原理、文件地图与坑点五段讲解；显式要求批判时按六棱镜量规派独立批评者给证据分级发现，主导按 Act on / Consider / Noted / Dismissed 四桶裁决。全程只读不改仓库；需要改动路由 scd-quickdev，需要沉淀显式交接 scd-knowledge。"

@@ -19,6 +19,7 @@ const slugs = [
   "evolve",
   "reengineering",
   "next",
+  "understand",
   "interview",
   "ui-polish",
   "research",
@@ -39,7 +40,7 @@ test("README flow diagrams are reproducible", () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("README references the overview and all fifteen skill diagrams with alt text", () => {
+test("README references the overview and all sixteen skill diagrams with alt text", () => {
   const readme = read("README.md");
   const expectedFiles = [
     "thinloop-overview.svg",
@@ -68,6 +69,7 @@ test("diagram stage summaries remain traceable to authoritative skill workflows"
     next: "SCD 下一步导航",
     interview: "SCD 面试题沉淀",
     "ui-polish": "SCD 页面优化",
+    understand: "SCD 子系统理解",
   };
   const evidence = {
     discovery: [
@@ -148,6 +150,13 @@ test("diagram stage summaries remain traceable to authoritative skill workflows"
       /报告导航快照/,
     ],
     "ui-polish": [/检查现有页面/, /选择视觉增量/, /实施与复查/, /八维检查/, /展示优化结果/],
+    understand: [
+      /解析用户问题并判定复杂度/,
+      /互不重叠的并行探索角度/,
+      /合成统一讲解/,
+      /六棱镜量规/,
+      /四桶裁决/,
+    ],
     interview: [
       /选择请求的操作/,
       /解析题库/,

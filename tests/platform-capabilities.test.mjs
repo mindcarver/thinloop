@@ -275,7 +275,7 @@ test("platform registry is the ten-platform capability contract", () => {
       "antigravity",
     ],
   );
-  assert.equal(expectedSkills.length, 16);
+  assert.equal(expectedSkills.length, 17);
   assert.ok(expectedSkills.includes("scd-execute"));
   assert.ok(expectedSkills.includes("scd-next"));
   assert.ok(expectedSkills.includes("scd-project"));

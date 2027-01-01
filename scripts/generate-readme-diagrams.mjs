@@ -200,6 +200,19 @@ const skillFlows = [
     ],
   },
   {
+    slug: "understand",
+    index: "17",
+    title: "SCD 子系统理解",
+    subtitle: "陌生子系统 → onboarding 级讲解与可选批判",
+    stages: [
+      ["解析问题", "判定复杂度"],
+      ["并行探索", "不重叠角度"],
+      ["合成讲解", "五段结构"],
+      ["六棱镜批判", "仅显式要求"],
+      ["四桶裁决", "证据分级"],
+    ],
+  },
+  {
     slug: "interview",
     index: "12",
     title: "SCD 面试题沉淀",

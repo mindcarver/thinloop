@@ -9,21 +9,22 @@ GitHub Delivery Issue 保存切片边界和验收；多交付项目由 Initiativ
 
 ## 路由原则
 
-`config/routing-kernel.json` 是十条路由的规范事实源，下方受控块由
+`config/routing-kernel.json` 是十一条路由的规范事实源，下方受控块由
 `node scripts/sync-routing-kernel.mjs` 生成。具体 Skill 契约仍以各自
 `SKILL.md` 为准。
 
 <!-- thinloop-routing-kernel:start source=config/routing-kernel.json -->
 1. **Next**：只问状态、阻塞或下一步 → `scd-next`：只读实时 Issue、PR、Initiative DAG 与验收证据，给出唯一下一行动。
-2. **QuickDev**：清晰的单交付仓库变更 → `scd-quickdev`：关键行为开工前用 scd-test 按原始需求设计测试，再确认具体方案、Git计划并获得开工授权；以一个中文 Issue 为边界实施，scd-test 独立验收通过后才合并，高风险动作仍需明确批准。
-3. **Test**：设计验收测试或复核实现证据 → `scd-test`：对照原始要求和已批准版本，设计可观察场景或独立验收候选；代码交付仍由已获批的 QuickDev 处理。
-4. **Research**：产品前期用户、需求强度、竞品或替代方案研究，或新产品缺乏关键机会证据 → `scd-research`：可独立交付研究，需要定义产品时交给 Discovery。
-5. **Discovery**：产品结果仍不清楚，尤其是从 0 到 1 或多个相互依赖的产品决定 → `scd-discovery`。
-6. **Project**：已批准的稳定结果包含多个可独立验证交付 → `scd-project`：只建立并校验 Initiative、Delivery Issues 与依赖 DAG，不执行实现。
-7. **Execute**：已批准 Initiative 需要开始、继续、恢复或完成 → `scd-execute`：选择当前安全 READY 波次，每个 Issue 进入隔离 QuickDev 通道。
-8. **Reengineering**：跨语言、框架、架构、存储或运行时替换，或项目级大幅重构 → `scd-reengineering`：先固定来源、兼容性与切换门，再消费批准的 DAG。
-9. **条件设计**：只有真实复杂度需要时才加入设计：重要 Web 体验 → `scd-uiux`；已有页面视觉打磨 → `scd-ui-polish`；领域、系统或共享接口边界 → `scd-architecture`。
-10. **显式治理**：只有用户明确要求时才调用治理与个人能力：`scd-maintenance`、`scd-knowledge`、`scd-agents-rules`、`scd-evolve`、`scd-interview`；普通开发不得自动触发。
+2. **Understand**：只读讲解子系统、特性或流程如何工作 → `scd-understand`：先判复杂度，简单问题单次探索直答，复杂问题拆 2–4 个互不重叠的并行探索角度再合成统一讲解；显式要求批判时按六棱镜量规派独立批评者并由主导四桶裁决；全程只读。
+3. **QuickDev**：清晰的单交付仓库变更 → `scd-quickdev`：关键行为开工前用 scd-test 按原始需求设计测试，再确认具体方案、Git计划并获得开工授权；以一个中文 Issue 为边界实施，scd-test 独立验收通过后才合并，高风险动作仍需明确批准。
+4. **Test**：设计验收测试或复核实现证据 → `scd-test`：对照原始要求和已批准版本，设计可观察场景或独立验收候选；代码交付仍由已获批的 QuickDev 处理。
+5. **Research**：产品前期用户、需求强度、竞品或替代方案研究，或新产品缺乏关键机会证据 → `scd-research`：可独立交付研究，需要定义产品时交给 Discovery。
+6. **Discovery**：产品结果仍不清楚，尤其是从 0 到 1 或多个相互依赖的产品决定 → `scd-discovery`。
+7. **Project**：已批准的稳定结果包含多个可独立验证交付 → `scd-project`：只建立并校验 Initiative、Delivery Issues 与依赖 DAG，不执行实现。
+8. **Execute**：已批准 Initiative 需要开始、继续、恢复或完成 → `scd-execute`：选择当前安全 READY 波次，每个 Issue 进入隔离 QuickDev 通道。
+9. **Reengineering**：跨语言、框架、架构、存储或运行时替换，或项目级大幅重构 → `scd-reengineering`：先固定来源、兼容性与切换门，再消费批准的 DAG。
+10. **条件设计**：只有真实复杂度需要时才加入设计：重要 Web 体验 → `scd-uiux`；已有页面视觉打磨 → `scd-ui-polish`；领域、系统或共享接口边界 → `scd-architecture`。
+11. **显式治理**：只有用户明确要求时才调用治理与个人能力：`scd-maintenance`、`scd-knowledge`、`scd-agents-rules`、`scd-evolve`、`scd-interview`；普通开发不得自动触发。
 <!-- thinloop-routing-kernel:end -->
 
 默认不强制 TDD、角色系统或固定阶段。Project 只拆解项目、校验 Issue 级 DAG
@@ -38,7 +39,7 @@ Issue、分支、提交、推送、PR 与合资格合并；高风险合并和生
 按获批版本和实际结果判定，当前候选取得直接 PASS 且现有门槛齐备才可合并。
 QuickDev 创建或更新的 Issue 标题、正文、验收、tasks 和验证记录统一使用中文，
 但命令、路径、代码标识和机器状态保持规范原值。
-十六个 Thinloop Skill 的说明、Agent 提示词、参考契约与模板也统一使用中文。
+十七个 Thinloop Skill 的说明、Agent 提示词、参考契约与模板也统一使用中文。
 
 QuickDev 的完成审计不把“任务勾完”当成交付。验收账要求每个验收标识有直接
 `PASS` 证据；实施账要求每项任务为 `DONE`、`SUPERSEDED` 或 `N/A`，后两者
@@ -113,6 +114,7 @@ Delivery Issues 和 DAG 位于 GitHub，不创建本地项目 Wiki、重复执�
 - [Project 项目契约](../skills/scd-project/references/project-contract.md)
 - [Execute 执行契约](../skills/scd-execute/references/execution-contract.md)
 - [Next 状态导航契约](../skills/scd-next/references/status-contract.md)
+- [Understand 批判量规](../skills/scd-understand/references/critique-rubric.md)
 - [QuickDev Issue 交付契约](../skills/scd-quickdev/references/issue-delivery-contract.md)
 - [QuickDev 连续性契约](../skills/scd-quickdev/references/continuity-contract.md)
 - [Architecture 契约](../skills/scd-architecture/references/architecture-contract.md)
