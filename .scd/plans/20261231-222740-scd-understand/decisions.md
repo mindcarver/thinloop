@@ -1,9 +1,9 @@
 # 决策与事件
 
 - created_at: 2026-12-31T22:27:40+08:00
-- updated_at: 2026-12-31T22:27:40+08:00
-- version: 1
-- status: draft
+- updated_at: 2027-01-01T09:11:16+08:00
+- version: 2
+- status: approved
 
 ## 决策记录
 
@@ -21,4 +21,14 @@
 
 ## 事件记录
 
-（批准与开工授权事件在用户确认后追加，引用本文件先前提交 SHA，不自引用。）
+### EVT-1 方案批准 + 开工授权（同时授予）
+
+- id: EVT-1
+- 类型: 方案批准与开工授权
+- 文件/版本: .scd/plans/20261231-222740-scd-understand/（plan.md、requirements.md、implementation.md、decisions.md）v1
+- 目标 Git SHA: 5248a71（feat/scd-understand，计划提交，含完整文件清单）
+- 用户实际确认依据: 用户在对话中回复原文「确认本方案并实施」（无消息 ID 可用，保存原文与上下文：紧接方案确认展示消息，覆盖 D1–D9 全部具体选择）
+- occurred_at: 2027-01-01T09:10:13+08:00（用户消息到达时间，消息内时间戳）
+- recorded_at: 2027-01-01T09:11:16+08:00
+- 开工范围: 本 Issue 全序列——建单 → 实施（技能本体 + 路由内核 + 机械面）→ 验证（A1–A7）→ PR → 独立新上下文验收（A8）→ 合并 main → 本机 ZCode/Claude Code/Codex 原生刷新核对 → 三本账闭合关单
+- 备注: 本事件提交于后续提交，引用此前已存在的 5248a71，不自引用。
