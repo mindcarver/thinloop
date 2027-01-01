@@ -1,80 +1,158 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="280" viewBox="0 0 1200 280" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="296" viewBox="0 0 1200 296" role="img" aria-labelledby="title desc">
   <title id="title">SCD 下一步导航</title>
   <desc id="desc">实时项目状态 → 唯一下一步</desc>
   <defs>
+    <radialGradient id="paperVignette" cx="50%" cy="46%" r="68%">
+      <stop offset="0%" stop-color="#fbf3dc"/>
+      <stop offset="72%" stop-color="#f2e4bd"/>
+      <stop offset="100%" stop-color="#e5d19e"/>
+    </radialGradient>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#17313b" stroke-width="0.55" opacity="0.1"/>
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#17313b" stroke-width="0.55" opacity="0.08"/>
+    </pattern>
+    <pattern id="gridMajor" width="96" height="96" patternUnits="userSpaceOnUse">
+      <path d="M 96 0 L 0 0 0 96" fill="none" stroke="#17313b" stroke-width="0.9" opacity="0.1"/>
     </pattern>
     <filter id="paperNoise" x="0" y="0" width="100%" height="100%">
       <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" seed="11"/>
       <feColorMatrix type="saturate" values="0"/>
-      <feComponentTransfer><feFuncA type="table" tableValues="0 0.08"/></feComponentTransfer>
+      <feComponentTransfer><feFuncA type="table" tableValues="0 0.065"/></feComponentTransfer>
     </filter>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#c55c2f"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 L 2.2 5 z" fill="#c55c2f"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 L 2.2 5 z" fill="#4f7773"/>
     </marker>
   </defs>
-  <rect width="1200" height="280" rx="18" fill="#f2e4bd"/>
-  <rect width="1200" height="280" rx="18" fill="url(#grid)"/>
-  <rect width="1200" height="280" rx="18" filter="url(#paperNoise)" opacity="0.8"/>
-  <rect x="12" y="12" width="1176" height="256" rx="12" fill="none" stroke="#17313b" stroke-width="2"/>
-  <path d="M 18 44 H 30 M 24 38 V 50 M 1170 44 H 1182 M 1176 38 V 50" stroke="#c55c2f" stroke-width="2"/>
-  <rect x="34" y="30" width="82" height="30" rx="15" fill="#17313b"/>
-  <text x="75" y="51" fill="#f8edcf" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="14" font-weight="700">流程 11</text>
-  <text x="132" y="49" fill="#17313b" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="25" font-weight="800" letter-spacing="1.2">SCD 下一步导航</text>
-  <text x="1166" y="48" fill="#4f7773" text-anchor="end" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="13" font-weight="700" letter-spacing="1.4">实时项目状态 → 唯一下一步</text>
-  <line x1="34" y1="76" x2="1166" y2="76" stroke="#17313b" stroke-width="1.5" opacity="0.55"/>
-  <path d="M 236 167 H 273" fill="none" stroke="#c55c2f" stroke-width="3" marker-end="url(#arrow)"/>
+  <rect width="1200" height="296" rx="18" fill="url(#paperVignette)"/>
+  <rect width="1200" height="296" rx="18" fill="url(#grid)"/>
+  <rect width="1200" height="296" rx="18" fill="url(#gridMajor)"/>
+  <rect width="1200" height="296" rx="18" filter="url(#paperNoise)" opacity="0.85"/>
+  <rect x="11" y="11" width="1178" height="274" rx="12" fill="none" stroke="#17313b" stroke-width="2"/>
+  <rect x="16" y="16" width="1168" height="264" rx="9" fill="none" stroke="#17313b" stroke-width="0.75" opacity="0.35"/>
+  <g stroke="#c55c2f" stroke-width="1.8" opacity="0.9">
+    <path d="M 18 46 H 30 M 24 40 V 52"/>
+    <path d="M 1170 46 H 1182 M 1176 40 V 52"/>
+    <path d="M 18 260 H 30 M 24 254 V 266"/>
+    <path d="M 1170 260 H 1182 M 1176 254 V 266"/>
+  </g>
+  <rect x="36" y="29" width="88" height="30" rx="15" fill="#17313b"/>
+  <circle cx="50" cy="44" r="3.5" fill="#c55c2f"/>
+  <text x="84" y="49" fill="#fbf3dc" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="13" font-weight="700">流程 11</text>
+  <text x="138" y="51" fill="#17313b" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="25" font-weight="800" letter-spacing="1.1">SCD 下一步导航</text>
+  <rect x="1068" y="27" width="84" height="24" rx="12" fill="#4f7773" opacity="0.14" stroke="#4f7773" stroke-width="1.2"/>
+  <circle cx="1081" cy="39" r="3.2" fill="#4f7773"/>
+  <text x="1115" y="43" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11.5" font-weight="700" letter-spacing="0.6">核心交付</text>
+  <text x="1152" y="68" fill="#4f7773" text-anchor="end" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="12.5" font-weight="700" letter-spacing="0.9">实时项目状态 → 唯一下一步</text>
+  <line x1="36" y1="83" x2="1164" y2="83" stroke="#17313b" stroke-width="1.5" opacity="0.5"/>
+  <line x1="36" y1="86.5" x2="220" y2="86.5" stroke="#c55c2f" stroke-width="2" opacity="0.85"/>
+  
+  <path d="M 55 246 H 1145" stroke="#6f7453" stroke-width="1.8" stroke-dasharray="5 7" opacity="0.65"/>
+  <circle cx="55" cy="246" r="4.5" fill="#17313b"/>
+  <circle cx="1145" cy="246" r="4.5" fill="#c55c2f"/>
+  <text x="55" y="266" fill="#3a525a" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="10.5" font-weight="700" letter-spacing="0.8">START · 入口</text>
+  <text x="1145" y="266" fill="#c55c2f" text-anchor="end" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="10.5" font-weight="700" letter-spacing="0.8">VERIFIED OUTPUT · 产出</text>
+  <g>
+      <circle cx="238" cy="168" r="3.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="2"/>
+      <path d="M 242 168 H 273" fill="none" stroke="#17313b" stroke-width="4.5" opacity="0.16"/>
+      <path d="M 242 168 H 273" fill="none" stroke="#c55c2f" stroke-width="2.6" marker-end="url(#arrow)"/>
+    </g>
     <g>
-      <rect x="54" y="126" width="172" height="82" rx="8" fill="#17313b" stroke="#17313b" stroke-width="2"/>
-      <circle cx="78" cy="148" r="13" fill="#f8edcf" stroke="#c55c2f" stroke-width="2"/>
-      <text x="78" y="153" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">01</text>
-      <text x="140" y="168" fill="#f8edcf" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15" font-weight="800" letter-spacing="0.8">
-        <tspan x="140" dy="0">选择</tspan>
-        <tspan x="140" dy="20">范围</tspan>
+      <rect x="58" y="126" width="178" height="92" rx="10" fill="#17313b" opacity="0.18"/>
+      <rect x="55" y="122" width="178" height="92" rx="10" fill="#17313b" stroke="#17313b" stroke-width="2"/>
+      <rect x="59" y="126" width="170" height="84" rx="7" fill="none" stroke="#fbf3dc" stroke-width="0.9" opacity="0.24"/>
+      <circle cx="79" cy="145" r="12.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="1.8"/>
+      <text x="79" y="149.5" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">01</text>
+      <text x="144" y="171" fill="#fbf3dc" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15.5" font-weight="800" letter-spacing="0.7">
+        <tspan x="144" dy="0">选择</tspan>
+        <tspan x="144" dy="22">范围</tspan>
       </text>
     </g>
-<path d="M 465 167 H 502" fill="none" stroke="#c55c2f" stroke-width="3" marker-end="url(#arrow)"/>
     <g>
-      <rect x="283" y="126" width="172" height="82" rx="8" fill="#4f7773" stroke="#17313b" stroke-width="2"/>
-      <circle cx="307" cy="148" r="13" fill="#f8edcf" stroke="#c55c2f" stroke-width="2"/>
-      <text x="307" y="153" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">02</text>
-      <text x="369" y="168" fill="#f8edcf" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15" font-weight="800" letter-spacing="0.8">
-        <tspan x="369" dy="0">读取</tspan>
-        <tspan x="369" dy="20">实时证据</tspan>
+      <line x1="144" y1="217" x2="144" y2="241" stroke="#17313b" stroke-width="1" stroke-dasharray="3 3" opacity="0.35"/>
+      <circle cx="144" cy="246" r="5" fill="#fbf3dc" stroke="#17313b" stroke-width="1.8"/>
+      
+    </g>
+<g>
+      <circle cx="466" cy="168" r="3.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="2"/>
+      <path d="M 470 168 H 501" fill="none" stroke="#17313b" stroke-width="4.5" opacity="0.16"/>
+      <path d="M 470 168 H 501" fill="none" stroke="#c55c2f" stroke-width="2.6" marker-end="url(#arrow)"/>
+    </g>
+    <g>
+      <rect x="286" y="126" width="178" height="92" rx="10" fill="#17313b" opacity="0.18"/>
+      <rect x="283" y="122" width="178" height="92" rx="10" fill="#4f7773" stroke="#17313b" stroke-width="2"/>
+      <rect x="287" y="126" width="170" height="84" rx="7" fill="none" stroke="#fbf3dc" stroke-width="0.9" opacity="0.24"/>
+      <circle cx="307" cy="145" r="12.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="1.8"/>
+      <text x="307" y="149.5" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">02</text>
+      <text x="372" y="171" fill="#fbf3dc" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15.5" font-weight="800" letter-spacing="0.7">
+        <tspan x="372" dy="0">读取</tspan>
+        <tspan x="372" dy="22">实时证据</tspan>
       </text>
     </g>
-<path d="M 694 167 H 731" fill="none" stroke="#c55c2f" stroke-width="3" marker-end="url(#arrow)"/>
     <g>
-      <rect x="512" y="126" width="172" height="82" rx="8" fill="#17313b" stroke="#17313b" stroke-width="2"/>
-      <circle cx="536" cy="148" r="13" fill="#f8edcf" stroke="#c55c2f" stroke-width="2"/>
-      <text x="536" y="153" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">03</text>
-      <text x="598" y="168" fill="#f8edcf" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15" font-weight="800" letter-spacing="0.8">
-        <tspan x="598" dy="0">分类</tspan>
-        <tspan x="598" dy="20">当前状态</tspan>
+      <line x1="372" y1="217" x2="372" y2="241" stroke="#17313b" stroke-width="1" stroke-dasharray="3 3" opacity="0.35"/>
+      <circle cx="372" cy="246" r="5" fill="#fbf3dc" stroke="#17313b" stroke-width="1.8"/>
+      
+    </g>
+<g>
+      <circle cx="694" cy="168" r="3.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="2"/>
+      <path d="M 698 168 H 729" fill="none" stroke="#17313b" stroke-width="4.5" opacity="0.16"/>
+      <path d="M 698 168 H 729" fill="none" stroke="#c55c2f" stroke-width="2.6" marker-end="url(#arrow)"/>
+    </g>
+    <g>
+      <rect x="514" y="126" width="178" height="92" rx="10" fill="#17313b" opacity="0.18"/>
+      <rect x="511" y="122" width="178" height="92" rx="10" fill="#17313b" stroke="#17313b" stroke-width="2"/>
+      <rect x="515" y="126" width="170" height="84" rx="7" fill="none" stroke="#fbf3dc" stroke-width="0.9" opacity="0.24"/>
+      <circle cx="535" cy="145" r="12.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="1.8"/>
+      <text x="535" y="149.5" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">03</text>
+      <text x="600" y="171" fill="#fbf3dc" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15.5" font-weight="800" letter-spacing="0.7">
+        <tspan x="600" dy="0">分类</tspan>
+        <tspan x="600" dy="22">当前状态</tspan>
       </text>
     </g>
-<path d="M 923 167 H 960" fill="none" stroke="#c55c2f" stroke-width="3" marker-end="url(#arrow)"/>
     <g>
-      <rect x="741" y="126" width="172" height="82" rx="8" fill="#4f7773" stroke="#17313b" stroke-width="2"/>
-      <circle cx="765" cy="148" r="13" fill="#f8edcf" stroke="#c55c2f" stroke-width="2"/>
-      <text x="765" y="153" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">04</text>
-      <text x="827" y="168" fill="#f8edcf" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15" font-weight="800" letter-spacing="0.8">
-        <tspan x="827" dy="0">判断</tspan>
-        <tspan x="827" dy="20">唯一下一步</tspan>
+      <line x1="600" y1="217" x2="600" y2="241" stroke="#17313b" stroke-width="1" stroke-dasharray="3 3" opacity="0.35"/>
+      <circle cx="600" cy="246" r="5" fill="#fbf3dc" stroke="#17313b" stroke-width="1.8"/>
+      
+    </g>
+<g>
+      <circle cx="922" cy="168" r="3.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="2"/>
+      <path d="M 926 168 H 957" fill="none" stroke="#17313b" stroke-width="4.5" opacity="0.16"/>
+      <path d="M 926 168 H 957" fill="none" stroke="#c55c2f" stroke-width="2.6" marker-end="url(#arrow)"/>
+    </g>
+    <g>
+      <rect x="742" y="126" width="178" height="92" rx="10" fill="#17313b" opacity="0.18"/>
+      <rect x="739" y="122" width="178" height="92" rx="10" fill="#4f7773" stroke="#17313b" stroke-width="2"/>
+      <rect x="743" y="126" width="170" height="84" rx="7" fill="none" stroke="#fbf3dc" stroke-width="0.9" opacity="0.24"/>
+      <circle cx="763" cy="145" r="12.5" fill="#fbf3dc" stroke="#c55c2f" stroke-width="1.8"/>
+      <text x="763" y="149.5" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">04</text>
+      <text x="828" y="171" fill="#fbf3dc" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15.5" font-weight="800" letter-spacing="0.7">
+        <tspan x="828" dy="0">判断</tspan>
+        <tspan x="828" dy="22">唯一下一步</tspan>
       </text>
+    </g>
+    <g>
+      <line x1="828" y1="217" x2="828" y2="241" stroke="#17313b" stroke-width="1" stroke-dasharray="3 3" opacity="0.35"/>
+      <circle cx="828" cy="246" r="5" fill="#fbf3dc" stroke="#17313b" stroke-width="1.8"/>
+      
     </g>
 
     <g>
-      <rect x="970" y="126" width="172" height="82" rx="8" fill="#c55c2f" stroke="#17313b" stroke-width="2"/>
-      <circle cx="994" cy="148" r="13" fill="#f8edcf" stroke="#c55c2f" stroke-width="2"/>
-      <text x="994" y="153" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">05</text>
-      <text x="1056" y="168" fill="#f8edcf" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15" font-weight="800" letter-spacing="0.8">
+      <rect x="970" y="126" width="178" height="92" rx="10" fill="#17313b" opacity="0.18"/>
+      <rect x="967" y="122" width="178" height="92" rx="10" fill="#c55c2f" stroke="#17313b" stroke-width="2"/>
+      <rect x="971" y="126" width="170" height="84" rx="7" fill="none" stroke="#fbf3dc" stroke-width="0.9" opacity="0.24"/>
+      <circle cx="991" cy="145" r="12.5" fill="#fbf3dc" stroke="#17313b" stroke-width="1.8"/>
+      <text x="991" y="149.5" fill="#17313b" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="11" font-weight="800">05</text>
+      <text x="1056" y="171" fill="#fbf3dc" text-anchor="middle" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', ui-monospace, monospace" font-size="15.5" font-weight="800" letter-spacing="0.7">
         <tspan x="1056" dy="0">交接</tspan>
-        <tspan x="1056" dy="20">责任技能</tspan>
+        <tspan x="1056" dy="22">责任技能</tspan>
       </text>
     </g>
-  <path d="M 54 236 H 1146" stroke="#6f7453" stroke-width="2" stroke-dasharray="4 8" opacity="0.7"/>
-  <circle cx="54" cy="236" r="5" fill="#c55c2f"/>
-  <circle cx="1146" cy="236" r="5" fill="#c55c2f"/>
+    <g>
+      <line x1="1056" y1="217" x2="1056" y2="241" stroke="#17313b" stroke-width="1" stroke-dasharray="3 3" opacity="0.35"/>
+      <circle cx="1056" cy="246" r="7" fill="#c55c2f" stroke="#17313b" stroke-width="1.8"/>
+      <circle cx="1056" cy="246" r="2.6" fill="#fbf3dc"/>
+    </g>
+  <line x1="48" y1="280" x2="48" y2="273" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="98" y1="280" x2="98" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="148" y1="280" x2="148" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="198" y1="280" x2="198" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="248" y1="280" x2="248" y2="273" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="298" y1="280" x2="298" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="348" y1="280" x2="348" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="398" y1="280" x2="398" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="448" y1="280" x2="448" y2="273" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="498" y1="280" x2="498" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="548" y1="280" x2="548" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="598" y1="280" x2="598" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="648" y1="280" x2="648" y2="273" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="698" y1="280" x2="698" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="748" y1="280" x2="748" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="798" y1="280" x2="798" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="848" y1="280" x2="848" y2="273" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="898" y1="280" x2="898" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="948" y1="280" x2="948" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="998" y1="280" x2="998" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="1048" y1="280" x2="1048" y2="273" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="1098" y1="280" x2="1098" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/><line x1="1148" y1="280" x2="1148" y2="276" stroke="#17313b" stroke-width="1" opacity="0.28"/>
 </svg>
