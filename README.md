@@ -7,9 +7,9 @@
 <h1>THINLOOP</h1>
 
 <p>
-  <strong>需求值得被认真理解，实现不需要被流程接管。</strong>
+  <strong>面向强编码 Agent 的可验证开发闭环：聊透需求，留证交付。</strong>
   <br>
-  面向强编码 Agent 的轻量开发闭环：先聊透，再实现，用证据收尾。
+  从方案确认、独立验收到合并清理，让每一步都可追溯、可验证。
 </p>
 
 <p>
@@ -41,7 +41,7 @@
 ---
 
 <p align="center">
-  <em>Thinloop 不接管开发过程，只守住容易在长任务里丢失的四个结果：</em>
+  <em>Thinloop 用可自证的闭环流程，守住长任务里最容易丢失的四个结果：</em>
 </p>
 
 <table width="100%">
@@ -435,7 +435,7 @@
 ---
 
 <p align="center">
-  <strong>DEEPER UNDERSTANDING &nbsp;·&nbsp; LESS CEREMONY &nbsp;·&nbsp; STRONGER EVIDENCE</strong>
+  <strong>DEEPER UNDERSTANDING &nbsp;·&nbsp; VERIFIABLE PROCESS &nbsp;·&nbsp; STRONGER EVIDENCE</strong>
   <br>
   <sub>MIT License · 2026 mindcarver</sub>
 </p>
