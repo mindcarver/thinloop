@@ -310,6 +310,8 @@ Research 可以独立回答产品是否值得继续；需要定义产品时，Re
 | [验证指南](./docs/verification.md) | 仓库校验命令、各 Agent 的运行时证据与已知边界 |
 | [评测说明](./EVALUATION.md) | 评测方法、历史证据与限制 |
 
+> 技能、路由或计数变更时，同步更新本 README 与上表文档的全部相关计数表面（含 `config/platform-capabilities.json` 文案与路由生成块），不能只改测试断言；Agent 侧硬约束见根目录 `AGENTS.md` 规则块。
+
 ---
 
 <p align="center">
