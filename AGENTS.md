@@ -62,4 +62,5 @@ credentials, required checks, or repository protections block safe completion.
 
 - 声称某项失败是基线既有问题前，必须用 `git show <base>:<path>` 或 `git archive` 导出基准实跑取证，禁止在已含本次改动的工作区测量基线。（来源：Issue #157 / PR #158，2026-12-06；强制：无（待提升））
 - 新增或删除技能时必须同步更新 `tests/fixtures/zcode/*.json` 的 `skillCount` 等运行时硬编码计数，不能只改通用枚举测试。（来源：Issue #157，2026-12-06；强制：tests/platform-capabilities.test.mjs 的 ZCode representative fixture 用例，经 scripts/verify-install.mjs 的 runtime-skills 比对 skillCount）
+- 新增或删除技能或路由时，必须同步更新全部相关文档计数与表述（README 目录与流程、docs/installation.md、docs/verification.md、docs/workflow-and-state.md、EVALUATION.md、.dsh-plugin/README.md、config/platform-capabilities.json 文案与 config/routing-kernel.json description），不能只改测试断言。（来源：Issue #240 / PR #241 与用户指示，2027-01-01；强制：无（待提升））
 <!-- scd-agents-rules:end -->
