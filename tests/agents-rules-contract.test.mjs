@@ -124,7 +124,7 @@ test("agents-rules is registered as the sixteenth governed skill on every surfac
   assert.ok(governance.skills.includes("scd-agents-rules"));
   assert.ok(governance.markdown.includes("`scd-agents-rules`"));
   assert.ok(!platform.includes("十五"));
-  assert.match(readme, /## 完整十六 Skill 目录 \/ FULL CATALOG/);
+  assert.match(readme, /## 完整十七 Skill 目录 \/ FULL CATALOG/);
   assert.match(readme, /\[Agents Rules\]\(\.\/skills\/scd-agents-rules\/SKILL\.md\)/);
   assert.match(readme, /assets\/flows\/scd-agents-rules\.svg/);
   assert.ok(fs.existsSync(path.join(root, "assets/flows/scd-agents-rules.svg")));

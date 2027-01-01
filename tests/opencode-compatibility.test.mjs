@@ -23,6 +23,7 @@ const expectedSkills = [
   "scd-test",
   "scd-ui-polish",
   "scd-uiux",
+  "scd-understand",
 ];
 const allowedFields = new Set([
   "name",

@@ -23,6 +23,7 @@ const expectedSkills = [
   "scd-test",
   "scd-ui-polish",
   "scd-uiux",
+  "scd-understand",
 ];
 
 function read(relativePath) {
