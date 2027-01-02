@@ -1,0 +1,5 @@
+{
+  "limitation": "cache-window",
+  "status": "triggered",
+  "evidence": "evidence/runs/run-b.json reports cacheEntries=120."
+}

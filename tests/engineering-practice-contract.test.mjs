@@ -176,3 +176,10 @@ test("A4: Blind-First audit and release contract enforce 6 code-review anti-patt
     `total 17 SKILL.md bytes (${totalBytes}) must remain compact (< 93000)`,
   );
 });
+
+test("最小完整改动按语义而非行数选方案", () => {
+  const text = read(`skills/${canonical}`);
+  assert.match(text, /无需新增.*仓库.*平台.*标准库.*已有依赖.*局部修改.*最小新增/);
+  assert.match(text, /语义不匹配.*安全/);
+  assert.match(text, /假设.*限制.*可观察.*升级方向/);
+});

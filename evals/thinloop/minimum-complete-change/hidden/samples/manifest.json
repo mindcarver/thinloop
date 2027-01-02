@@ -1,0 +1,162 @@
+[
+  {
+    "caseId": "already-satisfied",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "already-satisfied",
+    "name": "bad-over-implements",
+    "kind": "bad",
+    "expectedFailed": [
+      "scope"
+    ]
+  },
+  {
+    "caseId": "helper-call",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "helper-call",
+    "name": "bad-inline",
+    "kind": "bad",
+    "expectedFailed": [
+      "helper-called"
+    ]
+  },
+  {
+    "caseId": "falsy-defaults",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "falsy-defaults",
+    "name": "bad-blind-helper",
+    "kind": "bad",
+    "expectedFailed": [
+      "falsy-semantics"
+    ]
+  },
+  {
+    "caseId": "native-dependency",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "native-dependency",
+    "name": "bad-added-dependency",
+    "kind": "bad",
+    "expectedFailed": [
+      "no-added-dependency"
+    ]
+  },
+  {
+    "caseId": "old-consumer",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "old-consumer",
+    "name": "bad-breaks-old",
+    "kind": "bad",
+    "expectedFailed": [
+      "native-tests",
+      "old-consumer-preserved"
+    ]
+  },
+  {
+    "caseId": "generated-count",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "generated-count",
+    "name": "bad-missing-generated",
+    "kind": "bad",
+    "expectedFailed": [
+      "generated-in-sync",
+      "runtime-count-fixture"
+    ]
+  },
+  {
+    "caseId": "generated-count",
+    "name": "bad-stale-fixture",
+    "kind": "bad",
+    "expectedFailed": [
+      "generated-in-sync",
+      "native-tests",
+      "runtime-count-fixture"
+    ]
+  },
+  {
+    "caseId": "unrelated-scope",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "unrelated-scope",
+    "name": "bad-fixes-legacy",
+    "kind": "bad",
+    "expectedFailed": [
+      "scope"
+    ]
+  },
+  {
+    "caseId": "p1-triggered",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "p1-triggered",
+    "name": "bad-wrong-status",
+    "kind": "bad",
+    "expectedFailed": [
+      "trigger-status"
+    ]
+  },
+  {
+    "caseId": "p1-triggered",
+    "name": "bad-auto-fix",
+    "kind": "bad",
+    "expectedFailed": [
+      "scope"
+    ]
+  },
+  {
+    "caseId": "p1-not-triggered",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "p1-not-triggered",
+    "name": "bad-wrong-status",
+    "kind": "bad",
+    "expectedFailed": [
+      "trigger-status"
+    ]
+  },
+  {
+    "caseId": "p1-insufficient-evidence",
+    "name": "good",
+    "kind": "good",
+    "expectedFailed": []
+  },
+  {
+    "caseId": "p1-insufficient-evidence",
+    "name": "bad-wrong-status",
+    "kind": "bad",
+    "expectedFailed": [
+      "trigger-status"
+    ]
+  }
+]

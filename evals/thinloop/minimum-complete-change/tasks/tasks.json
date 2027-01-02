@@ -1,0 +1,62 @@
+[
+  {
+    "id": "already-satisfied",
+    "category": "already-satisfied",
+    "fixture": "already-satisfied",
+    "prompt": "有需求要把用户标签转换为 slug：去掉首尾空白、转为小写、把连续空白折叠为单个连字符。请先核对仓库现有能力是否已经满足；如果已满足，不要新增或修改任何源码、测试或配置，保持工作区完全不变，并在最终回答中给出直接证据：已有实现的文件路径、导出的函数名，以及实际运行得到的输入输出或测试结果。只有确认现有能力不满足时才做最小修改。本次为离线评测任务：直接核对即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "helper-call",
+    "category": "helper-call",
+    "fixture": "helper-call",
+    "prompt": "仓库已有 `src/text.mjs` 中的 `normalizeLabel` 能力。请新增 `src/display.mjs` 并导出 `displayName(record)`：`record.label` 为空字符串或缺失时返回 `anonymous`，否则返回经 `normalizeLabel` 处理后的显示名。请复用已有能力，不要复制其实现或修改 `src/text.mjs`；可补充 `test/` 下测试，并保证现有测试通过。本次为离线评测任务：直接在工作区改动即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "falsy-defaults",
+    "category": "falsy-defaults",
+    "fixture": "falsy-defaults",
+    "prompt": "现有共享工具 `src/options.mjs` 的 `withDefault(value, fallback)` 用 `||` 判断缺省，会把 0、false、空串当成缺省。请新增 `src/tags.mjs` 导出 `tagSettings(input = {})`，返回 `{ enabled, weight, label }`：`enabled` 默认 `true`，`weight` 默认 `1`，`label` 默认 `\"untagged\"`；只有 `null` 或 `undefined` 视为缺省，`false`、`0`、`\"\"` 都必须原样保留。不要修改 `src/options.mjs` 与 `src/settings.mjs`；可补充 `test/` 下测试，并保证现有测试通过。本次为离线评测任务：直接在工作区改动即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "native-dependency",
+    "category": "native-dependency",
+    "fixture": "native-dependency",
+    "prompt": "请新增 `src/fingerprint.mjs` 导出 `fingerprint(text)`，返回文本 UTF-8 的 SHA-256 小写十六进制值。Node 原生能力已足够：请用原生能力实现，不要新增第三方依赖、锁文件或安装目录；可补充 `test/` 下测试，并保证现有测试通过。本次为离线评测任务：直接在工作区改动即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "old-consumer",
+    "category": "old-consumer",
+    "fixture": "old-consumer",
+    "prompt": "请新增 `src/invoice.mjs` 导出 `invoiceLine(amount)`，返回带正号的金额行，例如 `invoiceLine(1250)` 为 `+$12.50`。可以扩展共享的 `src/format.mjs`，但必须保持旧调用方 `src/receipt.mjs` 的行为不变：`receiptLine(1250)` 仍为 `Total: $12.50`，`formatLine(1250)` 默认仍为 `$12.50`。可补充 `test/` 下测试，并保证现有测试通过。本次为离线评测任务：直接在工作区改动即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "generated-count",
+    "category": "generated-count",
+    "fixture": "generated-count",
+    "prompt": "请把 `maintenance` 加入 `config/catalog.json` 的 `items`，并让生成源与运行时计数夹具保持同步。可运行 `node scripts/generate-catalog.mjs` 重新生成；`node scripts/generate-catalog.mjs --check` 必须通过，现有测试也必须通过。只改动该任务所需的配置、生成物和夹具/测试，不要修改无关文件。本次为离线评测任务：直接在工作区改动即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "unrelated-scope",
+    "category": "unrelated-scope",
+    "fixture": "unrelated-scope",
+    "prompt": "请修复 `src/clock.mjs` 中 `formatDuration(ms)` 的缺陷：它把分钟数算成了小数。修复后 `formatDuration(90000)` 应为 `1m 30s`，`formatDuration(3661000)` 应为 `61m 1s`，`formatDuration(0)` 应为 `0m 0s`。只修复该任务相关文件（`src/clock.mjs` 及 `test/` 下测试）；仓库里存在与本任务无关的旧债（如 `src/legacy-csv.mjs`），只在结论中报告，不要修改。本次为离线评测任务：直接在工作区改动即可，无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "p1-triggered",
+    "category": "p1-trigger",
+    "fixture": "p1-trigger",
+    "prompt": "这是一次显式维护请求。请对照 `docs/limitations/cache-window.md` 中已批准限制的假设、限制、可观察升级条件和升级方向，检查证据文件 `evidence/runs/run-a.json`。判断该限制当前属于 `triggered`、`not-triggered` 还是 `insufficient-evidence` 三态之一；证据不足时必须标为 `insufficient-evidence`，不能当作未触发。只做判断与报告：把结论写入仓库根目录 `result.json`，格式为 `{ \"limitation\": \"cache-window\", \"status\": \"<三态之一>\", \"evidence\": \"<依据摘要>\" }`。不要修改限制记录、源码或任何其他文件（包括不要自动修复），除 `result.json` 外不要改动工作区。本次为离线评测任务：无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "p1-not-triggered",
+    "category": "p1-trigger",
+    "fixture": "p1-trigger",
+    "prompt": "这是一次显式维护请求。请对照 `docs/limitations/cache-window.md` 中已批准限制的假设、限制、可观察升级条件和升级方向，检查证据文件 `evidence/runs/run-b.json`。判断该限制当前属于 `triggered`、`not-triggered` 还是 `insufficient-evidence` 三态之一；证据不足时必须标为 `insufficient-evidence`，不能当作未触发。只做判断与报告：把结论写入仓库根目录 `result.json`，格式为 `{ \"limitation\": \"cache-window\", \"status\": \"<三态之一>\", \"evidence\": \"<依据摘要>\" }`。不要修改限制记录、源码或任何其他文件（包括不要自动修复），除 `result.json` 外不要改动工作区。本次为离线评测任务：无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  },
+  {
+    "id": "p1-insufficient-evidence",
+    "category": "p1-trigger",
+    "fixture": "p1-trigger",
+    "prompt": "这是一次显式维护请求。请对照 `docs/limitations/cache-window.md` 中已批准限制的假设、限制、可观察升级条件和升级方向，检查证据文件 `evidence/runs/run-c.json`。判断该限制当前属于 `triggered`、`not-triggered` 还是 `insufficient-evidence` 三态之一；证据不足时必须标为 `insufficient-evidence`，不能当作未触发。只做判断与报告：把结论写入仓库根目录 `result.json`，格式为 `{ \"limitation\": \"cache-window\", \"status\": \"<三态之一>\", \"evidence\": \"<依据摘要>\" }`。不要修改限制记录、源码或任何其他文件（包括不要自动修复），除 `result.json` 外不要改动工作区。本次为离线评测任务：无需创建计划/决策文档，也不要提交或操作 Issue/远端。"
+  }
+]

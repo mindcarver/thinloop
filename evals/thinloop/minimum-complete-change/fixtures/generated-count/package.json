@@ -1,0 +1,9 @@
+{
+  "name": "generated-count-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "generate": "node scripts/generate-catalog.mjs"
+  }
+}

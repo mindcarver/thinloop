@@ -727,3 +727,12 @@ test("Issue #236 F3: release-contract handoff requires core build and engineerin
     /核心构建与必需工程检查应在派发独立验收前完成，避免验收报告写完后才补跑构建留下覆盖缺口。/,
   );
 });
+
+test("方案确认前选型，盲验后反查消费者", () => {
+  const text = read("skills/scd-quickdev/SKILL.md");
+  assert.match(text, /最小完整改动.*engineering-practice.md.*§3[\s\S]*按\[计划确认契约/);
+  const audit = read("skills/scd-test/references/acceptance-audit.md");
+  assert.match(audit, /反查.*未改动.*消费者.*夹具/);
+  assert.match(audit, /调用路径.*触发输入.*预期.*实测.*复现命令/);
+  assert.match(audit, /本次引入.*FAIL.*BLOCKED.*旧债/);
+});

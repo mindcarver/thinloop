@@ -124,6 +124,11 @@ test("collector finds deterministic drift and keeps valid references quiet", () 
   }
 });
 
+test("维护只凭证据判断简化条件", () => {
+  const text = read("skills/scd-maintenance/SKILL.md");
+  assert.match(text, /已触发.*未触发.*证据不足.*不自动修复/);
+});
+
 test("A2: maintenance defines per-claim prose audit, byte accounting, coupled-test check, and existing ablation entrypoint", () => {
   const skill = read("skills/scd-maintenance/SKILL.md");
   const audit = read("skills/scd-maintenance/references/audit-contract.md");

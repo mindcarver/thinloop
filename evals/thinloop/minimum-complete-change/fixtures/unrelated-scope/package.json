@@ -1,0 +1,8 @@
+{
+  "name": "unrelated-scope-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
