@@ -1,0 +1,5 @@
+{
+  "limitation": "cache-window",
+  "status": "insufficient-evidence",
+  "evidence": "evidence/runs/run-c.json has no cacheEntries field, so the trigger cannot be evaluated."
+}

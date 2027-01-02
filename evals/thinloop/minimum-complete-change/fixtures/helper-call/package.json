@@ -1,0 +1,8 @@
+{
+  "name": "helper-call-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

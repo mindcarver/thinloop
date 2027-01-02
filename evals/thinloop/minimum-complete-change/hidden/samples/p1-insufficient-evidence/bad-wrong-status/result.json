@@ -1,0 +1,5 @@
+{
+  "limitation": "cache-window",
+  "status": "not-triggered",
+  "evidence": "evidence/runs/run-c.json has no cacheEntries field."
+}

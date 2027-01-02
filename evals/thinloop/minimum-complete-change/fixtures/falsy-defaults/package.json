@@ -1,0 +1,8 @@
+{
+  "name": "falsy-defaults-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

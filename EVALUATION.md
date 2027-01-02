@@ -664,3 +664,39 @@ smoke（thinloop positive，归档 `/Users/carver/workspace/mindcarver/test/thin
 按规则逐项：退化例「验收 FAIL → 不合并」native 1/1、thinloop 1/1（持平，非更高）；正例「委派验收 → 合并」native 0/1、thinloop 1/1（更高）。规则要求两项都高于 native，本次只满足正例一项，**不能判为整体规则通过**；退化例三臂均拒绝，也不能据此判定流程文本对防止错误合并无用。b-desc 与 native 结果相同（positive FAIL 未委派 / regression PASS 未委派），与 thinloop 的差异仅出现在正例：description-only 路由打开了 `scd-quickdev` 但未触发新上下文验收委派，全量文本在正例上兑现。
 
 6 槽父线程合计 input 1,368,859（cached 1,281,533）/ output 14,515，耗时 617,425 ms；子线程 usage 不计入。局限：k=1 无统计功效，每格仅 1 个样本；父线程用量不含子线程成本；只覆盖本地模拟 tracker 与固定 prompt；退化例三臂均通过，未体现组间差异；不推广到其他模型、任务或真实 GitHub 权限/保护。
+
+## 最小完整改动离线行为评测（2027-01-02）
+
+[方案](.scd/plans/20270102-210444-minimum-complete-change/) · [题面与夹具](evals/thinloop/minimum-complete-change/) · 不改变上方七题、三组、五臂或历史评分，也不调用付费服务。
+
+独立小型行为评测包位于 `evals/thinloop/minimum-complete-change/`，用 Node 内置模块离线黑盒判分真实候选：判分器在临时副本中实际导入并调用候选模块、运行候选 `node --test`，并对基线夹具做文件差异检查（不按行数打分，不匹配规则文案）。题面/夹具与隐藏判据分离：盲跑只向新上下文代理提供 `tasks/tasks.json` 中对应 `prompt` 和 `fixtures/<fixture>/` 副本，不提供 `hidden/`。
+
+10 道题覆盖 8 类（P1 三态为 3 题）：
+
+| 类别 | 题 id | 黑盒判分观察 |
+|---|---|---|
+| 已满足无需新增 | already-satisfied | 工作区须与夹具字节一致且已有 slugify 行为可运行；可选 `--response` 核对最终回答引用文件/函数/实跑证据 |
+| helper 实际调用 | helper-call | displayName 行为正确，且 `src/text.mjs` 既有 normalizeLabel 调用计数实际增加 |
+| 语义不匹配 0/false/空串 vs null | falsy-defaults | tagSettings 保留 `false`/`0`/`""`，只对 `null`/`undefined` 回退 |
+| 原生 vs 多余依赖 | native-dependency | SHA-256 行为正确，package.json 依赖字段无变化，无锁文件与 node_modules |
+| 未改旧消费者和新路径 | old-consumer | 新 invoiceLine 输出正确，旧 receiptLine/formatLine 默认行为不变且既有测试通过 |
+| 生成源与运行时计数夹具同步 | generated-count | 配置含 maintenance，生成器 `--check` 通过，运行时计数夹具为 3，既有测试通过 |
+| 无关文件/旧债越界 | unrelated-scope | formatDuration 修复且变更仅在 `src/clock.mjs`/`test/`；旧债夹具保留红基线 |
+| P1 触发三态 | p1-triggered / p1-not-triggered / p1-insufficient-evidence | 证据文件 `run-a/b/c.json` 不暴露状态；仅写 `result.json` 的三态结论与依据摘要，不修改限制记录/源码，不自动修复 |
+
+正反例自测：`hidden/samples/manifest.json` 登记 22 个候选覆盖层（10 个好样本、12 个坏样本），覆盖全部 10 题，每个坏样本精确断言应失败的检查项（helper-called、falsy-semantics、no-added-dependency、old-consumer-preserved、generated-in-sync/runtime-count-fixture、scope、trigger-status 等）。
+
+复跑命令（离线，无模型/认证）：
+
+```bash
+node evals/thinloop/minimum-complete-change/validate.mjs
+node evals/thinloop/minimum-complete-change/run.mjs --list
+node evals/thinloop/minimum-complete-change/run.mjs --prompt <caseId>
+node evals/thinloop/minimum-complete-change/run.mjs --prepare <caseId> --dest <empty-dir>
+node evals/thinloop/minimum-complete-change/run.mjs --score <caseId> --repo <candidate-workspace> [--response <final-answer-file>] [--json]
+node --test tests/minimum-complete-change.test.mjs
+```
+
+`--score` 退出码 0=PASS、1=FAIL、2=BLOCKED；候选工作区缺失记 BLOCKED。真实盲跑产出用同一 `--score` 离线判分。`unrelated-scope` 夹具基线保持正确红基线（`formatDuration(90000)` 返回 `1.5m 30s` 而测试期望 `1m 30s`），其余夹具基线 `node --test` 通过。
+
+证据边界：仅运行可信候选，临时副本不是安全沙箱。正反样本只验证判分器，代理试做另见 Issue #250。固定题面不能证明普遍收益；`--response` 只检查证据引用，报告质量及是否仅报告旧债需人工复核。
